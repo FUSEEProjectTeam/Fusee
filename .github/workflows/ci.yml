@@ -22,10 +22,10 @@ jobs:
       DOTNET_NOLOGO: true
     steps:
     - uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: dotnet restore solution
       run: dotnet restore Fusee.sln
     - name: dotnet format solution
@@ -49,10 +49,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: AssetStorage
       run: dotnet test -c Release src/Tests/AssetStorage/Desktop/Fusee.Tests.AssetStorage.Desktop.csproj
     - name: Math
@@ -82,10 +82,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: Render image compare
       run: dotnet run -c Release --project src/Tests/Render/Desktop/Fusee.Tests.Render.Desktop.csproj
     - name: Upload artifact
@@ -94,8 +94,8 @@ jobs:
       with:
         name: Rendertests
         path: |
-            bin/Release/Tests/Render/Desktop/net8.0/*.png
-            bin/Release/Tests/Render/Desktop/net8.0/References/*.png
+            bin/Release/Tests/Render/Desktop/net10.0/*.png
+            bin/Release/Tests/Render/Desktop/net10.0/References/*.png
 
   builddesktop:
     needs: [tests, rendertests]
@@ -111,10 +111,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: Build Release-Desktop
       run: dotnet build -c Release-Desktop Fusee.sln
     - name: Upload Player-Artifact
@@ -148,10 +148,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: Add msbuild to PATH
       uses: microsoft/setup-msbuild@v1.1
       with:
@@ -168,7 +168,7 @@ jobs:
 #    - name: Build F.T.B.Blazorpatch
 #      run: dotnet build -c Release src/Tools/Build/Blazorpatch/Fusee.Tools.Build.Blazorpatch.csproj
 #    - name: Patch Blazor
-#      run: dotnet bin/Release/Tools/Build/Blazorpatch/net8.0/Fusee.Tools.Build.Blazorpatch.dll -p bin/Release/Player/Blazor/net8.0/publish/wwwroot -t All
+#      run: dotnet bin/Release/Tools/Build/Blazorpatch/net10.0/Fusee.Tools.Build.Blazorpatch.dll -p bin/Release/Player/Blazor/net10.0/publish/wwwroot -t All
     - name: Build F.E.Player.Desktop
       run: dotnet publish -c Release -p:PublishProfile=win-x64-release src\Engine\Player\Desktop\Fusee.Engine.Player.Desktop.csproj
     - name: Pack Fusee.sln NuGet
@@ -188,7 +188,7 @@ jobs:
     - name: Pack VSTemplate
       run: msbuild dis\VSTemplate\VSTemplate.sln -t:restore,build -p:Configuration=Release
     - name: Pack Blender Addon
-      run: tar -c -a -f bin\Release\nuget\io_export_fus.zip -C bin\Release\Tools\CmdLine\net8.0\BlenderScripts\addons *
+      run: tar -c -a -f bin\Release\nuget\io_export_fus.zip -C bin\Release\Tools\CmdLine\net10.0\BlenderScripts\addons *
     - name: Upload NuGet-Atrifacts
       uses: actions/upload-artifact@v4
       with:
@@ -212,10 +212,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: Setup dotnet macos workload
       run: dotnet workload install macos
     - name: Build Release-Blazor
@@ -225,18 +225,18 @@ jobs:
       run: dotnet workload install wasm-tools
     - name: Setup workloads for macOS
       if: matrix.os == 'macos-latest'
-      run: dotnet workload install wasm-tools-net8
+      run: dotnet workload install wasm-tools-net10
     - name: Publish F.E.Player.Blazor
       run: dotnet publish -c Release -p:PublishProfile=FolderProfileRelease src/Engine/Player/Blazor/Fusee.Engine.Player.Blazor.csproj
 #    - name: Build F.T.B.Blazorpatch
 #      run: dotnet build -c Release src/Tools/Build/Blazorpatch/Fusee.Tools.Build.Blazorpatch.csproj
 #    - name: Patch Blazor
-#      run: dotnet bin/Release/Tools/Build/Blazorpatch/net8.0/Fusee.Tools.Build.Blazorpatch.dll -p bin/Release/Player/Blazor/net8.0/publish/wwwroot -t All
+#      run: dotnet bin/Release/Tools/Build/Blazorpatch/net10.0/Fusee.Tools.Build.Blazorpatch.dll -p bin/Release/Player/Blazor/net10.0/publish/wwwroot -t All
     - name: Upload Player-Artifact
       uses: actions/upload-artifact@v4
       with:
         name: fusee-blazor-${{ matrix.os }}-player
-        path: bin/Release/Player/Blazor/net8.0/publish/
+        path: bin/Release/Player/Blazor/net10.0/publish/
 
   buildandroid:
     name: Build Android
@@ -252,15 +252,15 @@ jobs:
       uses: actions/setup-java@v4
       with:
         distribution: 'temurin'
-        java-version: '11'
+        java-version: '17'
     - name: Add msbuild to PATH
       uses: microsoft/setup-msbuild@v1.1
       with:
         vs-version: '[17.9,]'
-    - name: Setup .NET 8.0
+    - name: Setup .NET 10.0
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.0.x
+        dotnet-version: 10.0.x
     - name: Build with MSBuild
       run: msbuild Fusee.sln -r -p:Configuration=Release-Android
 
@@ -278,10 +278,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Setup .NET 8.0
+      - name: Setup .NET 10.0
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:

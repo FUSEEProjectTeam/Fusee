@@ -2,7 +2,7 @@
 	
 	<PropertyGroup>
 		<PackageId>Fusee.Core</PackageId>
-		<TargetFrameworks>net8.0</TargetFrameworks>
+		<TargetFrameworks>net10.0</TargetFrameworks>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<IncludeSymbols>false</IncludeSymbols>
 		<IsPackable>true</IsPackable>

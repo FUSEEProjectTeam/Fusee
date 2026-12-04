@@ -2,7 +2,7 @@
 
 	<PropertyGroup>
 		<PackageId>Fusee.Android</PackageId>
-		<TargetFramework>net8.0-android</TargetFramework>
+		<TargetFramework>net10.0-android</TargetFramework>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<IncludeSymbols>false</IncludeSymbols>
 		<IsPackable>true</IsPackable>
