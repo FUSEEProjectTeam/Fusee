@@ -1,2 +1,2 @@
-protobuf==3.22.0
+protobuf==7.36.2
 ptvsd==4.3.2

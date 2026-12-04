@@ -1,33 +1,9 @@
 # Protocol Buffers - Google's data interchange format
 # Copyright 2008 Google Inc.  All rights reserved.
-# https://developers.google.com/protocol-buffers/
 #
-# Redistribution and use in source and binary forms, with or without
-# modification, are permitted provided that the following conditions are
-# met:
-#
-#     * Redistributions of source code must retain the above copyright
-# notice, this list of conditions and the following disclaimer.
-#     * Redistributions in binary form must reproduce the above
-# copyright notice, this list of conditions and the following disclaimer
-# in the documentation and/or other materials provided with the
-# distribution.
-#     * Neither the name of Google Inc. nor the names of its
-# contributors may be used to endorse or promote products derived from
-# this software without specific prior written permission.
-#
-# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file or at
+# https://developers.google.com/open-source/licenses/bsd
 """Contains routines for printing protocol messages in JSON format.
 
 Simple usage example:
@@ -42,36 +18,40 @@ Simple usage example:
 
 __author__ = 'jieluo@google.com (Jie Luo)'
 
-
 import base64
 from collections import OrderedDict
 import json
 import math
 from operator import methodcaller
 import re
-import sys
 
-from google.protobuf.internal import type_checkers
 from google.protobuf import descriptor
+from google.protobuf import descriptor_pool
 from google.protobuf import message_factory
 from google.protobuf import symbol_database
+from google.protobuf.internal import type_checkers
 
-
-_TIMESTAMPFOMAT = '%Y-%m-%dT%H:%M:%S'
-_INT_TYPES = frozenset([descriptor.FieldDescriptor.CPPTYPE_INT32,
-                        descriptor.FieldDescriptor.CPPTYPE_UINT32,
-                        descriptor.FieldDescriptor.CPPTYPE_INT64,
-                        descriptor.FieldDescriptor.CPPTYPE_UINT64])
-_INT64_TYPES = frozenset([descriptor.FieldDescriptor.CPPTYPE_INT64,
-                          descriptor.FieldDescriptor.CPPTYPE_UINT64])
-_FLOAT_TYPES = frozenset([descriptor.FieldDescriptor.CPPTYPE_FLOAT,
-                          descriptor.FieldDescriptor.CPPTYPE_DOUBLE])
+_INT_TYPES = frozenset([
+    descriptor.FieldDescriptor.CPPTYPE_INT32,
+    descriptor.FieldDescriptor.CPPTYPE_UINT32,
+    descriptor.FieldDescriptor.CPPTYPE_INT64,
+    descriptor.FieldDescriptor.CPPTYPE_UINT64,
+])
+_INT64_TYPES = frozenset([
+    descriptor.FieldDescriptor.CPPTYPE_INT64,
+    descriptor.FieldDescriptor.CPPTYPE_UINT64,
+])
+_FLOAT_TYPES = frozenset([
+    descriptor.FieldDescriptor.CPPTYPE_FLOAT,
+    descriptor.FieldDescriptor.CPPTYPE_DOUBLE,
+])
 _INFINITY = 'Infinity'
 _NEG_INFINITY = '-Infinity'
 _NAN = 'NaN'
 
 _UNPAIRED_SURROGATE_PATTERN = re.compile(
-    u'[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]')
+    '[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]'
+)
 
 _VALID_EXTENSION_NAME = re.compile(r'\[[a-zA-Z0-9\._]*\]$')
 
@@ -88,92 +68,111 @@ class ParseError(Error):
   """Thrown in case of parsing error."""
 
 
+class EnumStringValueParseError(ParseError):
+  """Thrown if unknown string enum value is encountered.
+
+  This exception is suppressed if ignore_unknown_fields is set.
+  """
+
+
 def MessageToJson(
     message,
-    including_default_value_fields=False,
     preserving_proto_field_name=False,
     indent=2,
     sort_keys=False,
     use_integers_for_enums=False,
     descriptor_pool=None,
-    float_precision=None,
-    ensure_ascii=True):
+    ensure_ascii=True,
+    always_print_fields_with_no_presence=False,
+    *,
+    unquote_int64_if_possible=False,
+):
   """Converts protobuf message to JSON format.
 
   Args:
     message: The protocol buffers message instance to serialize.
-    including_default_value_fields: If True, singular primitive fields,
-        repeated fields, and map fields will always be serialized.  If
-        False, only serialize non-empty fields.  Singular message fields
-        and oneof fields are not affected by this option.
-    preserving_proto_field_name: If True, use the original proto field
-        names as defined in the .proto file. If False, convert the field
-        names to lowerCamelCase.
-    indent: The JSON object will be pretty-printed with this indent level.
-        An indent level of 0 or negative will only insert newlines. If the
-        indent level is None, no newlines will be inserted.
+    always_print_fields_with_no_presence: If True, fields without presence
+      (implicit presence scalars, repeated fields, and map fields) will always
+      be serialized. Any field that supports presence is not affected by this
+      option (including singular message fields and oneof fields).
+    preserving_proto_field_name: If True, use the original proto field names as
+      defined in the .proto file. If False, convert the field names to
+      lowerCamelCase.
+    indent: The JSON object will be pretty-printed with this indent level. An
+      indent level of 0 or negative will only insert newlines. If the indent
+      level is None, no newlines will be inserted.
     sort_keys: If True, then the output will be sorted by field names.
     use_integers_for_enums: If true, print integers instead of enum names.
     descriptor_pool: A Descriptor Pool for resolving types. If None use the
-        default.
-    float_precision: If set, use this to specify float field valid digits.
-    ensure_ascii: If True, strings with non-ASCII characters are escaped.
-        If False, Unicode strings are returned unchanged.
+      default.
+    ensure_ascii: If True, strings with non-ASCII characters are escaped. If
+      False, Unicode strings are returned unchanged.
+    unquote_int64_if_possible: If True, unquote int64 fields for values that are
+      safe to emit as numbers (all values smaller than 2^53 and a sparse set of
+      values that are larger).
 
   Returns:
     A string containing the JSON formatted protocol buffer message.
   """
   printer = _Printer(
-      including_default_value_fields,
       preserving_proto_field_name,
       use_integers_for_enums,
       descriptor_pool,
-      float_precision=float_precision)
+      always_print_fields_with_no_presence,
+      unquote_int64_if_possible=unquote_int64_if_possible,
+  )
   return printer.ToJsonString(message, indent, sort_keys, ensure_ascii)
 
 
 def MessageToDict(
     message,
-    including_default_value_fields=False,
+    always_print_fields_with_no_presence=False,
     preserving_proto_field_name=False,
     use_integers_for_enums=False,
     descriptor_pool=None,
-    float_precision=None):
+    *,
+    unquote_int64_if_possible=False,
+):
   """Converts protobuf message to a dictionary.
 
-  When the dictionary is encoded to JSON, it conforms to proto3 JSON spec.
+  When the dictionary is encoded to JSON, it conforms to ProtoJSON spec.
 
   Args:
     message: The protocol buffers message instance to serialize.
-    including_default_value_fields: If True, singular primitive fields,
-        repeated fields, and map fields will always be serialized.  If
-        False, only serialize non-empty fields.  Singular message fields
-        and oneof fields are not affected by this option.
-    preserving_proto_field_name: If True, use the original proto field
-        names as defined in the .proto file. If False, convert the field
-        names to lowerCamelCase.
+    always_print_fields_with_no_presence: If True, fields without presence
+      (implicit presence scalars, repeated fields, and map fields) will always
+      be serialized. Any field that supports presence is not affected by this
+      option (including singular message fields and oneof fields).
+    preserving_proto_field_name: If True, use the original proto field names as
+      defined in the .proto file. If False, convert the field names to
+      lowerCamelCase.
     use_integers_for_enums: If true, print integers instead of enum names.
     descriptor_pool: A Descriptor Pool for resolving types. If None use the
-        default.
-    float_precision: If set, use this to specify float field valid digits.
+      default.
+    unquote_int64_if_possible: If True, unquote int64 fields for values that are
+      safe to emit as numbers (all values smaller than 2^53 and a sparse set of
+      values that are larger).
 
   Returns:
     A dict representation of the protocol buffer message.
   """
   printer = _Printer(
-      including_default_value_fields,
       preserving_proto_field_name,
       use_integers_for_enums,
       descriptor_pool,
-      float_precision=float_precision)
+      always_print_fields_with_no_presence,
+      unquote_int64_if_possible=unquote_int64_if_possible,
+  )
   # pylint: disable=protected-access
   return printer._MessageToJsonObject(message)
 
 
 def _IsMapEntry(field):
-  return (field.type == descriptor.FieldDescriptor.TYPE_MESSAGE and
-          field.message_type.has_options and
-          field.message_type.GetOptions().map_entry)
+  return (
+      field.type == descriptor.FieldDescriptor.TYPE_MESSAGE
+      and field.message_type.has_options
+      and field.message_type.GetOptions().map_entry
+  )
 
 
 class _Printer(object):
@@ -181,27 +180,55 @@ class _Printer(object):
 
   def __init__(
       self,
-      including_default_value_fields=False,
       preserving_proto_field_name=False,
       use_integers_for_enums=False,
       descriptor_pool=None,
-      float_precision=None):
-    self.including_default_value_fields = including_default_value_fields
+      always_print_fields_with_no_presence=False,
+      *,
+      unquote_int64_if_possible=False,
+  ):
+    self.always_print_fields_with_no_presence = (
+        always_print_fields_with_no_presence
+    )
     self.preserving_proto_field_name = preserving_proto_field_name
     self.use_integers_for_enums = use_integers_for_enums
     self.descriptor_pool = descriptor_pool
-    if float_precision:
-      self.float_format = '.{}g'.format(float_precision)
-    else:
-      self.float_format = None
+    self.unquote_int64_if_possible = unquote_int64_if_possible
+    self._enumvalue_json_extension = None
+
+  def _GetEnumValueJsonExtension(self):
+    if self._enumvalue_json_extension is None:
+      # Options are always put on the default pool, so we only search the
+      # default pool.
+      try:
+        # Using reflection to FindExtensionByName is quite expensive, hence the
+        # gymnastics to cache it into the instance attribute
+        # _enumvalue_json_extension.
+        # TODO: b/551998570 - Over the longer term, we can consider putting this
+        # information in bootstrap files so that we don't have to rely on using
+        # reflection to perform this lookup at all.
+        self._enumvalue_json_extension = (
+            descriptor_pool.Default().FindExtensionByName('pb.enumvalue.json')
+        )
+      except KeyError:
+        self._enumvalue_json_extension = {}
+    return self._enumvalue_json_extension or None
+
+  def _GetJsonEnumValueOption(self, ev):
+    """Helper to get the JsonEnumValueOptions for an enum value."""
+    extension_descriptor = self._GetEnumValueJsonExtension()
+    if extension_descriptor is None:
+      return None
+    return _GetJsonEnumValueOption(ev, extension_descriptor)
 
   def ToJsonString(self, message, indent, sort_keys, ensure_ascii):
     js = self._MessageToJsonObject(message)
     return json.dumps(
-        js, indent=indent, sort_keys=sort_keys, ensure_ascii=ensure_ascii)
+        js, indent=indent, sort_keys=sort_keys, ensure_ascii=ensure_ascii
+    )
 
   def _MessageToJsonObject(self, message):
-    """Converts message to an object according to Proto3 JSON Specification."""
+    """Converts message to an object according to ProtoJSON Specification."""
     message_descriptor = message.DESCRIPTOR
     full_name = message_descriptor.full_name
     if _IsWrapperMessage(message_descriptor):
@@ -212,15 +239,18 @@ class _Printer(object):
     return self._RegularMessageToJsonObject(message, js)
 
   def _RegularMessageToJsonObject(self, message, js):
-    """Converts normal message according to Proto3 JSON Specification."""
+    """Converts normal message according to ProtoJSON Specification."""
     fields = message.ListFields()
 
     try:
       for field, value in fields:
-        if self.preserving_proto_field_name:
+        if field.is_extension:
+          name = '[%s]' % field.full_name
+        elif self.preserving_proto_field_name:
           name = field.name
         else:
           name = field.json_name
+
         if _IsMapEntry(field):
           # Convert a map field.
           v_field = field.message_type.fields_by_name['value']
@@ -233,28 +263,26 @@ class _Printer(object):
                 recorded_key = 'false'
             else:
               recorded_key = str(key)
-            js_map[recorded_key] = self._FieldToJsonObject(
-                v_field, value[key])
+            js_map[recorded_key] = self._FieldToJsonObject(v_field, value[key])
           js[name] = js_map
-        elif field.label == descriptor.FieldDescriptor.LABEL_REPEATED:
+        elif field.is_repeated:
           # Convert a repeated field.
-          js[name] = [self._FieldToJsonObject(field, k)
-                      for k in value]
-        elif field.is_extension:
-          name = '[%s]' % field.full_name
-          js[name] = self._FieldToJsonObject(field, value)
+          js[name] = [self._FieldToJsonObject(field, k) for k in value]
         else:
           js[name] = self._FieldToJsonObject(field, value)
 
       # Serialize default value if including_default_value_fields is True.
-      if self.including_default_value_fields:
+      if (
+          self.always_print_fields_with_no_presence
+      ):
         message_descriptor = message.DESCRIPTOR
         for field in message_descriptor.fields:
-          # Singular message fields and oneof fields will not be affected.
-          if ((field.label != descriptor.FieldDescriptor.LABEL_REPEATED and
-               field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE) or
-              field.containing_oneof):
+
+          # always_print_fields_with_no_presence doesn't apply to
+          # any field which supports presence.
+          if self.always_print_fields_with_no_presence and field.has_presence:
             continue
+
           if self.preserving_proto_field_name:
             name = field.name
           else:
@@ -264,19 +292,20 @@ class _Printer(object):
             continue
           if _IsMapEntry(field):
             js[name] = {}
-          elif field.label == descriptor.FieldDescriptor.LABEL_REPEATED:
+          elif field.is_repeated:
             js[name] = []
           else:
             js[name] = self._FieldToJsonObject(field, field.default_value)
 
     except ValueError as e:
       raise SerializeToJsonError(
-          'Failed to serialize {0} field: {1}.'.format(field.name, e)) from e
+          'Failed to serialize {0} field: {1}.'.format(field.name, e)
+      ) from e
 
     return js
 
   def _FieldToJsonObject(self, field, value):
-    """Converts field value according to Proto3 JSON Specification."""
+    """Converts field value according to ProtoJSON Specification."""
     if field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE:
       return self._MessageToJsonObject(value)
     elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_ENUM:
@@ -286,11 +315,16 @@ class _Printer(object):
         return None
       enum_value = field.enum_type.values_by_number.get(value, None)
       if enum_value is not None:
+        option = self._GetJsonEnumValueOption(enum_value)
+        if option is not None:
+          return option.string
         return enum_value.name
       else:
         if field.enum_type.is_closed:
-          raise SerializeToJsonError('Enum field contains an integer value '
-                                     'which can not mapped to an enum value.')
+          raise SerializeToJsonError(
+              'Enum field contains an integer value '
+              'which can not mapped to an enum value.'
+          )
         else:
           return value
     elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_STRING:
@@ -298,11 +332,14 @@ class _Printer(object):
         # Use base64 Data encoding for bytes
         return base64.b64encode(value).decode('utf-8')
       else:
-        return value
+        return str(value)
     elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_BOOL:
       return bool(value)
     elif field.cpp_type in _INT64_TYPES:
-      return str(value)
+      if self.unquote_int64_if_possible and float(value) == value:
+        return value
+      else:
+        return str(value)
     elif field.cpp_type in _FLOAT_TYPES:
       if math.isinf(value):
         if value < 0.0:
@@ -311,16 +348,13 @@ class _Printer(object):
           return _INFINITY
       if math.isnan(value):
         return _NAN
-      if field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_FLOAT:
-        if self.float_format:
-          return float(format(value, self.float_format))
-        else:
-          return type_checkers.ToShortestFloat(value)
+      elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_FLOAT:
+        return type_checkers.ToShortestFloat(value)
 
     return value
 
   def _AnyMessageToJsonObject(self, message):
-    """Converts Any message according to Proto3 JSON Specification."""
+    """Converts Any message according to ProtoJSON Specification."""
     if not message.ListFields():
       return {}
     # Must print @type first, use OrderedDict instead of {}
@@ -335,19 +369,20 @@ class _Printer(object):
       js['value'] = self._WrapperMessageToJsonObject(sub_message)
       return js
     if full_name in _WKTJSONMETHODS:
-      js['value'] = methodcaller(_WKTJSONMETHODS[full_name][0],
-                                 sub_message)(self)
+      js['value'] = methodcaller(_WKTJSONMETHODS[full_name][0], sub_message)(
+          self
+      )
       return js
     return self._RegularMessageToJsonObject(sub_message, js)
 
   def _GenericMessageToJsonObject(self, message):
-    """Converts message according to Proto3 JSON Specification."""
+    """Converts message according to ProtoJSON Specification."""
     # Duration, Timestamp and FieldMask have ToJsonString method to do the
     # convert. Users can also call the method directly.
     return message.ToJsonString()
 
   def _ValueMessageToJsonObject(self, message):
-    """Converts Value message according to Proto3 JSON Specification."""
+    """Converts Value message according to ProtoJSON Specification."""
     which = message.WhichOneof('kind')
     # If the Value message is not set treat as null_value when serialize
     # to JSON. The parse back result will be different from original message.
@@ -358,23 +393,26 @@ class _Printer(object):
     if which == 'number_value':
       value = message.number_value
       if math.isinf(value):
-        raise ValueError('Fail to serialize Infinity for Value.number_value, '
-                         'which would parse as string_value')
+        raise ValueError(
+            'Fail to serialize Infinity for Value.number_value, '
+            'which would parse as string_value'
+        )
       if math.isnan(value):
-        raise ValueError('Fail to serialize NaN for Value.number_value, '
-                         'which would parse as string_value')
+        raise ValueError(
+            'Fail to serialize NaN for Value.number_value, '
+            'which would parse as string_value'
+        )
     else:
       value = getattr(message, which)
     oneof_descriptor = message.DESCRIPTOR.fields_by_name[which]
     return self._FieldToJsonObject(oneof_descriptor, value)
 
   def _ListValueMessageToJsonObject(self, message):
-    """Converts ListValue message according to Proto3 JSON Specification."""
-    return [self._ValueMessageToJsonObject(value)
-            for value in message.values]
+    """Converts ListValue message according to ProtoJSON Specification."""
+    return [self._ValueMessageToJsonObject(value) for value in message.values]
 
   def _StructMessageToJsonObject(self, message):
-    """Converts Struct message according to Proto3 JSON Specification."""
+    """Converts Struct message according to ProtoJSON Specification."""
     fields = message.fields
     ret = {}
     for key in fields:
@@ -383,7 +421,8 @@ class _Printer(object):
 
   def _WrapperMessageToJsonObject(self, message):
     return self._FieldToJsonObject(
-        message.DESCRIPTOR.fields_by_name['value'], message.value)
+        message.DESCRIPTOR.fields_by_name['value'], message.value
+    )
 
 
 def _IsWrapperMessage(message_descriptor):
@@ -409,16 +448,18 @@ def _CreateMessageFromTypeUrl(type_url, descriptor_pool):
   except KeyError as e:
     raise TypeError(
         'Can not find message descriptor by type_url: {0}'.format(type_url)
-      ) from e
+    ) from e
   message_class = message_factory.GetMessageClass(message_descriptor)
   return message_class()
 
 
-def Parse(text,
-          message,
-          ignore_unknown_fields=False,
-          descriptor_pool=None,
-          max_recursion_depth=100):
+def Parse(
+    text,
+    message,
+    ignore_unknown_fields=False,
+    descriptor_pool=None,
+    max_recursion_depth=100,
+):
   """Parses a JSON representation of a protocol message into a message.
 
   Args:
@@ -427,9 +468,9 @@ def Parse(text,
     ignore_unknown_fields: If True, do not raise errors for unknown fields.
     descriptor_pool: A Descriptor Pool for resolving types. If None use the
       default.
-    max_recursion_depth: max recursion depth of JSON message to be
-      deserialized. JSON messages over this depth will fail to be
-      deserialized. Default value is 100.
+    max_recursion_depth: max recursion depth of JSON message to be deserialized.
+      JSON messages over this depth will fail to be deserialized. Default value
+      is 100.
 
   Returns:
     The same message passed as argument.
@@ -439,19 +480,31 @@ def Parse(text,
   """
   if not isinstance(text, str):
     text = text.decode('utf-8')
+
   try:
     js = json.loads(text, object_pairs_hook=_DuplicateChecker)
-  except ValueError as e:
+  except Exception as e:
     raise ParseError('Failed to load JSON: {0}.'.format(str(e))) from e
-  return ParseDict(js, message, ignore_unknown_fields, descriptor_pool,
-                   max_recursion_depth)
+
+  try:
+    return ParseDict(
+        js, message, ignore_unknown_fields, descriptor_pool, max_recursion_depth
+    )
+  except ParseError as e:
+    raise e
+  except Exception as e:
+    raise ParseError(
+        'Failed to parse JSON: {0}: {1}.'.format(type(e).__name__, str(e))
+    ) from e
 
 
-def ParseDict(js_dict,
-              message,
-              ignore_unknown_fields=False,
-              descriptor_pool=None,
-              max_recursion_depth=100):
+def ParseDict(
+    js_dict,
+    message,
+    ignore_unknown_fields=False,
+    descriptor_pool=None,
+    max_recursion_depth=100,
+):
   """Parses a JSON dictionary representation into a message.
 
   Args:
@@ -460,9 +513,9 @@ def ParseDict(js_dict,
     ignore_unknown_fields: If True, do not raise errors for unknown fields.
     descriptor_pool: A Descriptor Pool for resolving types. If None use the
       default.
-    max_recursion_depth: max recursion depth of JSON message to be
-      deserialized. JSON messages over this depth will fail to be
-      deserialized. Default value is 100.
+    max_recursion_depth: max recursion depth of JSON message to be deserialized.
+      JSON messages over this depth will fail to be deserialized. Default value
+      is 100.
 
   Returns:
     The same message passed as argument.
@@ -473,17 +526,33 @@ def ParseDict(js_dict,
 
 
 _INT_OR_FLOAT = (int, float)
+_LIST_LIKE = (list, tuple)
 
 
 class _Parser(object):
   """JSON format parser for protocol message."""
 
-  def __init__(self, ignore_unknown_fields, descriptor_pool,
-               max_recursion_depth):
+  def __init__(
+      self, ignore_unknown_fields, descriptor_pool, max_recursion_depth
+  ):
     self.ignore_unknown_fields = ignore_unknown_fields
     self.descriptor_pool = descriptor_pool
     self.max_recursion_depth = max_recursion_depth
     self.recursion_depth = 0
+    self._custom_enum_names_cache = {}
+    self._enumvalue_json_extension = None
+
+  def _GetEnumValueJsonExtension(self):
+    if self._enumvalue_json_extension is None:
+      # Options are always put on the default pool, so we only search the
+      # default pool.
+      try:
+        self._enumvalue_json_extension = (
+            descriptor_pool.Default().FindExtensionByName('pb.enumvalue.json')
+        )
+      except KeyError:
+        self._enumvalue_json_extension = {}
+    return self._enumvalue_json_extension or None
 
   def ConvertMessage(self, value, message, path):
     """Convert a JSON object into a message.
@@ -496,10 +565,17 @@ class _Parser(object):
     Raises:
       ParseError: In case of convert problems.
     """
+    # Increment recursion depth at message entry. The max_recursion_depth limit
+    # is exclusive: a depth value equal to max_recursion_depth will trigger an
+    # error. For example, with max_recursion_depth=5, nesting up to depth 4 is
+    # allowed, but attempting depth 5 raises ParseError.
     self.recursion_depth += 1
     if self.recursion_depth > self.max_recursion_depth:
-      raise ParseError('Message too deep. Max recursion depth is {0}'.format(
-          self.max_recursion_depth))
+      raise ParseError(
+          'Message too deep. Max recursion depth is {0}'.format(
+              self.max_recursion_depth
+          )
+      )
     message_descriptor = message.DESCRIPTOR
     full_name = message_descriptor.full_name
     if not path:
@@ -525,8 +601,28 @@ class _Parser(object):
     """
     names = []
     message_descriptor = message.DESCRIPTOR
-    fields_by_json_name = dict((f.json_name, f)
-                               for f in message_descriptor.fields)
+    fields_by_json_name = dict(
+        (f.json_name, f) for f in message_descriptor.fields
+    )
+
+    def _ClearFieldOrExtension(message, field):
+      if field.is_extension:
+        message.ClearExtension(field)
+      else:
+        message.ClearField(field.name)
+
+    def _GetFieldOrExtension(message, field):
+      if field.is_extension:
+        return message.Extensions[field]
+      else:
+        return getattr(message, field.name)
+
+    def _SetFieldOrExtension(message, field, value):
+      if field.is_extension:
+        message.Extensions[field] = value
+      else:
+        setattr(message, field.name, value)
+
     for name in js:
       try:
         field = fields_by_json_name.get(name, None)
@@ -536,7 +632,9 @@ class _Parser(object):
           if not message_descriptor.is_extendable:
             raise ParseError(
                 'Message type {0} does not have extensions at {1}'.format(
-                    message_descriptor.full_name, path))
+                    message_descriptor.full_name, path
+                )
+            )
           identifier = name[1:-1]  # strip [] brackets
           # pylint: disable=protected-access
           field = message.Extensions._FindExtensionByName(identifier)
@@ -552,100 +650,121 @@ class _Parser(object):
           if self.ignore_unknown_fields:
             continue
           raise ParseError(
-              ('Message type "{0}" has no field named "{1}" at "{2}".\n'
-               ' Available Fields(except extensions): "{3}"').format(
-                   message_descriptor.full_name, name, path,
-                   [f.json_name for f in message_descriptor.fields]))
+              (
+                  'Message type "{0}" has no field named "{1}" at "{2}".\n'
+                  ' Available Fields(except extensions): "{3}"'
+              ).format(
+                  message_descriptor.full_name,
+                  name,
+                  path,
+                  [f.json_name for f in message_descriptor.fields],
+              )
+          )
         if name in names:
-          raise ParseError('Message type "{0}" should not have multiple '
-                           '"{1}" fields at "{2}".'.format(
-                               message.DESCRIPTOR.full_name, name, path))
+          raise ParseError(
+              'Message type "{0}" should not have multiple '
+              '"{1}" fields at "{2}".'.format(
+                  message.DESCRIPTOR.full_name, name, path
+              )
+          )
         names.append(name)
         value = js[name]
         # Check no other oneof field is parsed.
         if field.containing_oneof is not None and value is not None:
           oneof_name = field.containing_oneof.name
           if oneof_name in names:
-            raise ParseError('Message type "{0}" should not have multiple '
-                             '"{1}" oneof fields at "{2}".'.format(
-                                 message.DESCRIPTOR.full_name, oneof_name,
-                                 path))
+            raise ParseError(
+                'Message type "{0}" should not have multiple '
+                '"{1}" oneof fields at "{2}".'.format(
+                    message.DESCRIPTOR.full_name, oneof_name, path
+                )
+            )
           names.append(oneof_name)
 
         if value is None:
-          if (field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE
-              and field.message_type.full_name == 'google.protobuf.Value'):
-            sub_message = getattr(message, field.name)
+          if (
+              field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE
+              and field.message_type.full_name == 'google.protobuf.Value'
+          ):
+            sub_message = _GetFieldOrExtension(message, field)
             sub_message.null_value = 0
-          elif (field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_ENUM
-                and field.enum_type.full_name == 'google.protobuf.NullValue'):
-            setattr(message, field.name, 0)
+          elif (
+              field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_ENUM
+              and field.enum_type.full_name == 'google.protobuf.NullValue'
+          ):
+            _SetFieldOrExtension(message, field, 0)
           else:
-            message.ClearField(field.name)
+            _ClearFieldOrExtension(message, field)
           continue
 
         # Parse field value.
         if _IsMapEntry(field):
-          message.ClearField(field.name)
-          self._ConvertMapFieldValue(value, message, field,
-                                     '{0}.{1}'.format(path, name))
-        elif field.label == descriptor.FieldDescriptor.LABEL_REPEATED:
-          message.ClearField(field.name)
-          if not isinstance(value, list):
-            raise ParseError('repeated field {0} must be in [] which is '
-                             '{1} at {2}'.format(name, value, path))
+          _ClearFieldOrExtension(message, field)
+          self._ConvertMapFieldValue(
+              value, message, field, '{0}.{1}'.format(path, name)
+          )
+        elif field.is_repeated:
+          _ClearFieldOrExtension(message, field)
+          if not isinstance(value, _LIST_LIKE):
+            raise ParseError(
+                'repeated field {0} must be in [] which is {1} at {2}'.format(
+                    name, value, path
+                )
+            )
           if field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE:
             # Repeated message field.
             for index, item in enumerate(value):
-              sub_message = getattr(message, field.name).add()
+              sub_message = _GetFieldOrExtension(message, field).add()
               # None is a null_value in Value.
-              if (item is None and
-                  sub_message.DESCRIPTOR.full_name != 'google.protobuf.Value'):
-                raise ParseError('null is not allowed to be used as an element'
-                                 ' in a repeated field at {0}.{1}[{2}]'.format(
-                                     path, name, index))
-              self.ConvertMessage(item, sub_message,
-                                  '{0}.{1}[{2}]'.format(path, name, index))
+              if (
+                  item is None
+                  and sub_message.DESCRIPTOR.full_name
+                  != 'google.protobuf.Value'
+              ):
+                raise ParseError(
+                    'null is not allowed to be used as an element'
+                    ' in a repeated field at {0}.{1}[{2}]'.format(
+                        path, name, index
+                    )
+                )
+              self.ConvertMessage(
+                  item, sub_message, '{0}.{1}[{2}]'.format(path, name, index)
+              )
           else:
             # Repeated scalar field.
             for index, item in enumerate(value):
               if item is None:
-                raise ParseError('null is not allowed to be used as an element'
-                                 ' in a repeated field at {0}.{1}[{2}]'.format(
-                                     path, name, index))
-              getattr(message, field.name).append(
-                  _ConvertScalarFieldValue(
-                      item, field, '{0}.{1}[{2}]'.format(path, name, index)))
+                raise ParseError(
+                    'null is not allowed to be used as an element'
+                    ' in a repeated field at {0}.{1}[{2}]'.format(
+                        path, name, index
+                    )
+                )
+              self._ConvertAndAppendScalar(
+                  message, field, item, '{0}.{1}[{2}]'.format(path, name, index)
+              )
         elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE:
-          if field.is_extension:
-            sub_message = message.Extensions[field]
-          else:
-            sub_message = getattr(message, field.name)
+          sub_message = _GetFieldOrExtension(message, field)
           sub_message.SetInParent()
           self.ConvertMessage(value, sub_message, '{0}.{1}'.format(path, name))
         else:
-          if field.is_extension:
-            message.Extensions[field] = _ConvertScalarFieldValue(
-                value, field, '{0}.{1}'.format(path, name))
-          else:
-            setattr(
-                message, field.name,
-                _ConvertScalarFieldValue(value, field,
-                                         '{0}.{1}'.format(path, name)))
+          self._ConvertAndSetScalar(
+              message, field, value, '{0}.{1}'.format(path, name)
+          )
       except ParseError as e:
         if field and field.containing_oneof is None:
           raise ParseError(
-            'Failed to parse {0} field: {1}.'.format(name, e)
+              'Failed to parse {0} field: {1}.'.format(name, e)
           ) from e
         else:
           raise ParseError(str(e)) from e
       except ValueError as e:
         raise ParseError(
-          'Failed to parse {0} field: {1}.'.format(name, e)
+            'Failed to parse {0} field: {1}.'.format(name, e)
         ) from e
       except TypeError as e:
         raise ParseError(
-          'Failed to parse {0} field: {1}.'.format(name, e)
+            'Failed to parse {0} field: {1}.'.format(name, e)
         ) from e
 
   def _ConvertAnyMessage(self, value, message, path):
@@ -656,7 +775,7 @@ class _Parser(object):
       type_url = value['@type']
     except KeyError as e:
       raise ParseError(
-        '@type is missing when parsing any message at {0}'.format(path)
+          '@type is missing when parsing any message at {0}'.format(path)
       ) from e
 
     try:
@@ -666,16 +785,19 @@ class _Parser(object):
     message_descriptor = sub_message.DESCRIPTOR
     full_name = message_descriptor.full_name
     if _IsWrapperMessage(message_descriptor):
-      self._ConvertWrapperMessage(value['value'], sub_message,
-                                  '{0}.value'.format(path))
+      self._ConvertWrapperMessage(
+          value['value'], sub_message, '{0}.value'.format(path)
+      )
     elif full_name in _WKTJSONMETHODS:
-      methodcaller(_WKTJSONMETHODS[full_name][1], value['value'], sub_message,
-                   '{0}.value'.format(path))(
-                       self)
+      # For well-known types (including nested Any), use ConvertMessage
+      # to ensure recursion depth is properly tracked
+      self.ConvertMessage(value['value'], sub_message, '{0}.value'.format(path))
     else:
       del value['@type']
-      self._ConvertFieldValuePair(value, sub_message, path)
-      value['@type'] = type_url
+      try:
+        self._ConvertFieldValuePair(value, sub_message, path)
+      finally:
+        value['@type'] = type_url
     # Sets Any message
     message.value = sub_message.SerializeToString()
     message.type_url = type_url
@@ -692,9 +814,9 @@ class _Parser(object):
   def _ConvertValueMessage(self, value, message, path):
     """Convert a JSON representation into Value message."""
     if isinstance(value, dict):
-      self._ConvertStructMessage(value, message.struct_value, path)
-    elif isinstance(value, list):
-      self._ConvertListValueMessage(value, message.list_value, path)
+      self.ConvertMessage(value, message.struct_value, path)
+    elif isinstance(value, _LIST_LIKE):
+      self.ConvertMessage(value, message.list_value, path)
     elif value is None:
       message.null_value = 0
     elif isinstance(value, bool):
@@ -704,38 +826,45 @@ class _Parser(object):
     elif isinstance(value, _INT_OR_FLOAT):
       message.number_value = value
     else:
-      raise ParseError('Value {0} has unexpected type {1} at {2}'.format(
-          value, type(value), path))
+      raise ParseError(
+          'Value {0} has unexpected type {1} at {2}'.format(
+              value, type(value), path
+          )
+      )
 
-  def _ConvertListValueMessage(self, value, message, path):
+  def _ConvertListOrTupleValueMessage(self, value, message, path):
     """Convert a JSON representation into ListValue message."""
-    if not isinstance(value, list):
-      raise ParseError('ListValue must be in [] which is {0} at {1}'.format(
-          value, path))
+    if not isinstance(value, _LIST_LIKE):
+      raise ParseError(
+          'ListValue must be in [] which is {0} at {1}'.format(value, path)
+      )
     message.ClearField('values')
     for index, item in enumerate(value):
-      self._ConvertValueMessage(item, message.values.add(),
-                                '{0}[{1}]'.format(path, index))
+      self.ConvertMessage(
+          item, message.values.add(), '{0}[{1}]'.format(path, index)
+      )
 
   def _ConvertStructMessage(self, value, message, path):
     """Convert a JSON representation into Struct message."""
     if not isinstance(value, dict):
-      raise ParseError('Struct must be in a dict which is {0} at {1}'.format(
-          value, path))
+      raise ParseError(
+          'Struct must be in a dict which is {0} at {1}'.format(value, path)
+      )
     # Clear will mark the struct as modified so it will be created even if
     # there are no values.
     message.Clear()
     for key in value:
-      self._ConvertValueMessage(value[key], message.fields[key],
-                                '{0}.{1}'.format(path, key))
+      self.ConvertMessage(
+          value[key], message.fields[key], '{0}.{1}'.format(path, key)
+      )
     return
 
   def _ConvertWrapperMessage(self, value, message, path):
     """Convert a JSON representation into Wrapper message."""
     field = message.DESCRIPTOR.fields_by_name['value']
-    setattr(
-        message, 'value',
-        _ConvertScalarFieldValue(value, field, path='{0}.value'.format(path)))
+    self._ConvertAndSetScalar(
+        message, field, value, path='{0}.value'.format(path)
+    )
 
   def _ConvertMapFieldValue(self, value, message, field, path):
     """Convert map field value for a message map field.
@@ -752,28 +881,163 @@ class _Parser(object):
     if not isinstance(value, dict):
       raise ParseError(
           'Map field {0} must be in a dict which is {1} at {2}'.format(
-              field.name, value, path))
+              field.name, value, path
+          )
+      )
     key_field = field.message_type.fields_by_name['key']
     value_field = field.message_type.fields_by_name['value']
     for key in value:
-      key_value = _ConvertScalarFieldValue(key, key_field,
-                                           '{0}.key'.format(path), True)
+      key_value = _ConvertScalarFieldValue(
+          key,
+          key_field,
+          '{0}.key'.format(path),
+          self._custom_enum_names_cache,
+          self._GetEnumValueJsonExtension(),
+          require_str=True,
+      )
       if value_field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_MESSAGE:
-        self.ConvertMessage(value[key],
-                            getattr(message, field.name)[key_value],
-                            '{0}[{1}]'.format(path, key_value))
+        self.ConvertMessage(
+            value[key],
+            getattr(message, field.name)[key_value],
+            '{0}[{1}]'.format(path, key_value),
+        )
       else:
-        getattr(message, field.name)[key_value] = _ConvertScalarFieldValue(
-            value[key], value_field, path='{0}[{1}]'.format(path, key_value))
+        self._ConvertAndSetScalarToMapKey(
+            message,
+            field,
+            key_value,
+            value[key],
+            path='{0}[{1}]'.format(path, key_value),
+        )
+
+  def _ConvertAndSetScalar(self, message, field, js_value, path):
+    """Convert scalar from js_value and assign it to message.field."""
+    try:
+      value = _ConvertScalarFieldValue(
+          js_value,
+          field,
+          path,
+          self._custom_enum_names_cache,
+          self._GetEnumValueJsonExtension(),
+      )
+      if field.is_extension:
+        message.Extensions[field] = value
+      else:
+        setattr(message, field.name, value)
+    except EnumStringValueParseError:
+      if not self.ignore_unknown_fields:
+        raise
+
+  def _ConvertAndAppendScalar(self, message, repeated_field, js_value, path):
+    """Convert scalar from js_value and append it to message.repeated_field."""
+    try:
+      if repeated_field.is_extension:
+        repeated = message.Extensions[repeated_field]
+      else:
+        repeated = getattr(message, repeated_field.name)
+      value = _ConvertScalarFieldValue(
+          js_value,
+          repeated_field,
+          path,
+          self._custom_enum_names_cache,
+          self._GetEnumValueJsonExtension(),
+      )
+      repeated.append(value)
+    except EnumStringValueParseError:
+      if not self.ignore_unknown_fields:
+        raise
+
+  def _ConvertAndSetScalarToMapKey(
+      self, message, map_field, converted_key, js_value, path
+  ):
+    """Convert scalar from 'js_value' and add it to message.map_field[converted_key]."""
+    try:
+      getattr(message, map_field.name)[converted_key] = (
+          _ConvertScalarFieldValue(
+              js_value,
+              map_field.message_type.fields_by_name['value'],
+              path,
+              self._custom_enum_names_cache,
+              self._GetEnumValueJsonExtension(),
+          )
+      )
+    except EnumStringValueParseError:
+      if not self.ignore_unknown_fields:
+        raise
 
 
-def _ConvertScalarFieldValue(value, field, path, require_str=False):
+def _GetJsonEnumValueOption(ev, extension_descriptor):
+  """Helper to get the JsonEnumValueOptions for an enum value.
+
+  Args:
+    ev: The EnumValueDescriptor.
+    extension_descriptor: The extension descriptor for 'pb.enumvalue.json'.
+
+  Returns:
+    The JsonEnumValueOptions message if the extension is present,
+    otherwise None.
+  """
+  if ev.GetOptions().HasExtension(extension_descriptor):
+    return ev.GetOptions().Extensions[extension_descriptor]
+  return None
+
+
+def _GetCustomJsonEnumNames(
+    enum_type, custom_enum_names_cache, enumvalue_json_extension=None
+):
+  """Helper to get a mapping from custom JSON name to EnumValueDescriptor.
+
+  Args:
+    enum_type: The EnumDescriptor.
+    custom_enum_names_cache: A dict to store/lookup the cached map.
+    enumvalue_json_extension: The extension descriptor for 'pb.enumvalue.json',
+      or None to look it up in the default descriptor pool.
+
+  Returns:
+    A dict mapping custom JSON name strings to EnumValueDescriptors.
+  """
+  if enum_type in custom_enum_names_cache:
+    return custom_enum_names_cache[enum_type]
+
+  custom_names = {}
+  if enumvalue_json_extension is None:
+    # Options are always put on the default pool, so we only search the default pool.
+    try:
+      enumvalue_json_extension = descriptor_pool.Default().FindExtensionByName(
+          'pb.enumvalue.json'
+      )
+    except KeyError:
+      enumvalue_json_extension = None
+
+  if enumvalue_json_extension is not None:
+    for ev in enum_type.values:
+      options = ev.GetOptions()
+      if options.HasExtension(enumvalue_json_extension):
+        option = options.Extensions[enumvalue_json_extension]
+        if option.HasField('string'):
+          custom_names[option.string] = ev
+
+  custom_enum_names_cache[enum_type] = custom_names
+  return custom_names
+
+
+def _ConvertScalarFieldValue(
+    value,
+    field,
+    path,
+    custom_enum_names_cache,
+    enumvalue_json_extension=None,
+    require_str=False,
+):
   """Convert a single scalar field value.
 
   Args:
     value: A scalar value to convert the scalar field value.
     field: The descriptor of the field to convert.
     path: parent path to log parse error info.
+    custom_enum_names_cache: A dict to store/lookup custom enum names.
+    enumvalue_json_extension: The extension descriptor for 'pb.enumvalue.json',
+      or None if not loaded.
     require_str: If True, the field value must be a str.
 
   Returns:
@@ -781,6 +1045,7 @@ def _ConvertScalarFieldValue(value, field, path, require_str=False):
 
   Raises:
     ParseError: In case of convert problems.
+    EnumStringValueParseError: In case of unknown enum string value.
   """
   try:
     if field.cpp_type in _INT_TYPES:
@@ -807,20 +1072,43 @@ def _ConvertScalarFieldValue(value, field, path, require_str=False):
     elif field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_ENUM:
       # Convert an enum value.
       enum_value = field.enum_type.values_by_name.get(value, None)
+      # First check to see if we have a custom enum string.
+      if (
+          enum_value is None
+          and isinstance(value, str)
+          and enumvalue_json_extension is not None
+      ):
+        custom_names = _GetCustomJsonEnumNames(
+            field.enum_type,
+            custom_enum_names_cache,
+            enumvalue_json_extension,
+        )
+        enum_value = custom_names.get(value, None)
+      # If not, try parsing it as an integer.
       if enum_value is None:
         try:
           number = int(value)
           enum_value = field.enum_type.values_by_number.get(number, None)
         except ValueError as e:
-          raise ParseError('Invalid enum value {0} for enum type {1}'.format(
-              value, field.enum_type.full_name)) from e
+          # Since parsing to integer failed and lookup in values_by_name didn't
+          # find this name, we have an enum string value which is unknown.
+          raise EnumStringValueParseError(
+              'Invalid enum value {0} for enum type {1}'.format(
+                  value, field.enum_type.full_name
+              )
+          ) from e
         if enum_value is None:
           if field.enum_type.is_closed:
-            raise ParseError('Invalid enum value {0} for enum type {1}'.format(
-                value, field.enum_type.full_name))
+            raise ParseError(
+                'Invalid enum value {0} for enum type {1}'.format(
+                    value, field.enum_type.full_name
+                )
+            )
           else:
             return number
       return enum_value.number
+  except EnumStringValueParseError as e:
+    raise EnumStringValueParseError('{0} at {1}'.format(e, path)) from e
   except ParseError as e:
     raise ParseError('{0} at {1}'.format(e, path)) from e
 
@@ -838,16 +1126,30 @@ def _ConvertInteger(value):
     ParseError: If an integer couldn't be consumed.
   """
   if isinstance(value, float) and not value.is_integer():
-    raise ParseError('Couldn\'t parse integer: {0}'.format(value))
+    raise ParseError("Couldn't parse integer: {0}".format(value))
 
   if isinstance(value, str) and value.find(' ') != -1:
     raise ParseError('Couldn\'t parse integer: "{0}"'.format(value))
 
   if isinstance(value, bool):
-    raise ParseError('Bool value {0} is not acceptable for '
-                     'integer field'.format(value))
+    raise ParseError(
+        'Bool value {0} is not acceptable for integer field'.format(value)
+    )
 
-  return int(value)
+  try:
+    return int(value)
+  except ValueError as e:
+    # Attempt to parse as an integer-valued float.
+    try:
+      f = float(value)
+    except ValueError:
+      # Raise the original exception for the int parse.
+      raise e  # pylint: disable=raise-missing-from
+    if not f.is_integer():
+      raise ParseError(
+          'Couldn\'t parse non-integer string: "{0}"'.format(value)
+      ) from e
+    return int(f)
 
 
 def _ConvertFloat(value, field):
@@ -857,11 +1159,15 @@ def _ConvertFloat(value, field):
       raise ParseError('Couldn\'t parse NaN, use quoted "NaN" instead')
     if math.isinf(value):
       if value > 0:
-        raise ParseError('Couldn\'t parse Infinity or value too large, '
-                         'use quoted "Infinity" instead')
+        raise ParseError(
+            "Couldn't parse Infinity or value too large, "
+            'use quoted "Infinity" instead'
+        )
       else:
-        raise ParseError('Couldn\'t parse -Infinity or value too small, '
-                         'use quoted "-Infinity" instead')
+        raise ParseError(
+            "Couldn't parse -Infinity or value too small, "
+            'use quoted "-Infinity" instead'
+        )
     if field.cpp_type == descriptor.FieldDescriptor.CPPTYPE_FLOAT:
       # pylint: disable=protected-access
       if value > type_checkers._FLOAT_MAX:
@@ -883,7 +1189,7 @@ def _ConvertFloat(value, field):
     elif value == _NAN:
       return float('nan')
     else:
-      raise ParseError('Couldn\'t parse float: {0}'.format(value)) from e
+      raise ParseError("Couldn't parse float: {0}".format(value)) from e
 
 
 def _ConvertBool(value, require_str):
@@ -911,19 +1217,31 @@ def _ConvertBool(value, require_str):
     raise ParseError('Expected true or false without quotes')
   return value
 
+
 _WKTJSONMETHODS = {
-    'google.protobuf.Any': ['_AnyMessageToJsonObject',
-                            '_ConvertAnyMessage'],
-    'google.protobuf.Duration': ['_GenericMessageToJsonObject',
-                                 '_ConvertGenericMessage'],
-    'google.protobuf.FieldMask': ['_GenericMessageToJsonObject',
-                                  '_ConvertGenericMessage'],
-    'google.protobuf.ListValue': ['_ListValueMessageToJsonObject',
-                                  '_ConvertListValueMessage'],
-    'google.protobuf.Struct': ['_StructMessageToJsonObject',
-                               '_ConvertStructMessage'],
-    'google.protobuf.Timestamp': ['_GenericMessageToJsonObject',
-                                  '_ConvertGenericMessage'],
-    'google.protobuf.Value': ['_ValueMessageToJsonObject',
-                              '_ConvertValueMessage']
+    'google.protobuf.Any': ['_AnyMessageToJsonObject', '_ConvertAnyMessage'],
+    'google.protobuf.Duration': [
+        '_GenericMessageToJsonObject',
+        '_ConvertGenericMessage',
+    ],
+    'google.protobuf.FieldMask': [
+        '_GenericMessageToJsonObject',
+        '_ConvertGenericMessage',
+    ],
+    'google.protobuf.ListValue': [
+        '_ListValueMessageToJsonObject',
+        '_ConvertListOrTupleValueMessage',
+    ],
+    'google.protobuf.Struct': [
+        '_StructMessageToJsonObject',
+        '_ConvertStructMessage',
+    ],
+    'google.protobuf.Timestamp': [
+        '_GenericMessageToJsonObject',
+        '_ConvertGenericMessage',
+    ],
+    'google.protobuf.Value': [
+        '_ValueMessageToJsonObject',
+        '_ConvertValueMessage',
+    ],
 }

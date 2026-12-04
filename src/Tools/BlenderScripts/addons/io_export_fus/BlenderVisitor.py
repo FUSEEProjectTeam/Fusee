@@ -31,6 +31,18 @@ def GetPaths(filepath):
     fullpath = filepath
     return fullpath, basename
 
+
+def PrincipledInput(node, *names):
+    """Return the Principled BSDF input that exists under the first of the given socket names.
+
+    Socket names differ between node group layouts, so sockets are looked up by candidate
+    name, e.g. 'Subsurface' or 'Subsurface Weight'.
+    """
+    for name in names:
+        if name in node.inputs:
+            return node.inputs[name]
+    return None
+
 class BlenderVisitor:
     """Traverses the Blender Scene Graph. During traversal, collects relevant data from Blender objects and invokes appropriate actions on
        a FusSceneWriter to store the data for later serialization into the .fus file format."""
@@ -104,7 +116,9 @@ class BlenderVisitor:
         for texture in self.__textures:
             src = texture
             dst = os.path.join(os.path.dirname(filepath),os.path.basename(texture))
-            copyfile(src,dst)
+            # Skip when source and destination are the same file.
+            if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(dst)):
+                copyfile(src,dst)
 
     def __AddTransform(self, isLightOrCamera = False):
         """Convert the current blender obj's transformation into a FUSEE Transform component"""
@@ -125,18 +139,12 @@ class BlenderVisitor:
     def __GetProcessedBMesh(self, obj):
         """Create a modifier-applied, normal-flipped, scale-normalized, triangulated BMesh from the Blender mesh object passed. Call result.free() and del result after using the returned bmesh."""
 
-        # Create a (deep (linked=False)) copy of obj.
-        # Makes use of the new 2.8 override context (taken from https://blender.stackexchange.com/questions/135597/how-to-duplicate-an-object-in-2-8-via-the-python-api-without-using-bpy-ops-obje )
-        bpy.ops.object.duplicate(
-            {
-                "object" : obj,
-                "selected_objects" : [obj]
-            },
-            linked=False
-        )
-        # In case obj has an armature parent, bpy.context.active as well as bpy.context.object point to obj's parent AND NOT AS DOCUMENTED to the newly duplicated object.
-        # As debugging shows, the first (and only) object contained in bpy.context.selected_objects points to the duplication.
-        obj_copy = bpy.context.selected_objects[0]
+        # Create a deep copy of obj. object.copy() alone would still share the mesh
+        # datablock, so the mesh is copied explicitly.
+        obj_copy = obj.copy()
+        obj_copy.data = obj.data.copy()
+        for col in obj.users_collection:
+            col.objects.link(obj_copy)
 
         # Select the copy (and nothing else)
         if bpy.context.mode != 'OBJECT' and bpy.ops.object.mode_set.poll():
@@ -348,10 +356,13 @@ class BlenderVisitor:
             elif node.type == 'BSDF_PRINCIPLED':
                 # Read all relevant information into easy-to-access variables
                 baseColor = node.inputs['Base Color'].default_value
-                subsurface = node.inputs['Subsurface'].default_value
-                subsurfaceColor = node.inputs['Subsurface Color'].default_value
+                subsurfaceSocket = PrincipledInput(node, 'Subsurface', 'Subsurface Weight')
+                subsurface = subsurfaceSocket.default_value if subsurfaceSocket is not None else 0.0
+                subsurfaceColorSocket = PrincipledInput(node, 'Subsurface Color', 'Subsurface Radius')
+                subsurfaceColor = subsurfaceColorSocket.default_value if subsurfaceColorSocket is not None else None
                 metallic = node.inputs['Metallic'].default_value
-                specular = node.inputs['Specular'].default_value
+                specularSocket = PrincipledInput(node, 'Specular', 'Specular IOR Level')
+                specular = specularSocket.default_value if specularSocket is not None else 0.5
                 specularTint = node.inputs['Specular Tint'].default_value
                 roughness = node.inputs['Roughness'].default_value
                 antistropic = node.inputs['Anisotropic'].default_value
@@ -387,7 +398,14 @@ class BlenderVisitor:
                         self.__textures.append(fullpath)
 
                 hasEmissive = True
-                emissColor = node.inputs['Emission'].default_value
+                # Bake 'Emission Strength' into the exported color.
+                emissColorSocket = PrincipledInput(node, 'Emission', 'Emission Color')
+                emissColor = emissColorSocket.default_value if emissColorSocket is not None else (0.0, 0.0, 0.0, 1.0)
+                emissStrengthSocket = PrincipledInput(node, 'Emission Strength')
+                if emissStrengthSocket is not None:
+                    emissStrength = emissStrengthSocket.default_value
+                    emissColor = (emissColor[0] * emissStrength, emissColor[1] * emissStrength,
+                                  emissColor[2] * emissStrength, emissColor[3])
 
                 hasBRDF = True
                 roughnessVal = roughness
@@ -560,14 +578,19 @@ class BlenderVisitor:
         else:
             print('Warning: Light "' + light.name +'" found but NOT exported - Area Lights are not supported by FUSEE right now.')
 
-        #print('Warning: Light "' + light.name + '"found but NOT exported"')
+        # The attenuation cutoff is exposed as either "distance" or "cutoff_distance".
+        maxdistance = getattr(lightData, 'distance', None)
+        if maxdistance is None:
+            maxdistance = getattr(lightData, 'cutoff_distance', 0.0)
+
+        #print('Warning: Light "' + light.name +'"found but NOT exported"')
         ### Write light node ###
         self.__fusWriter.AddChild(light.name)
         self.__AddTransform(True)
         self.__fusWriter.AddLight(
             True, 
             (lightData.color.r, lightData.color.g, lightData.color.b, 1),
-            lightData.distance,
+            maxdistance,
             0.5, #TODO: for FUSEE this must be a value between 0 and 1
             lightType,
             outerconeangle,

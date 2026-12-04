@@ -7,7 +7,7 @@ namespace Fusee.Serialization.V1
     /// Building block to set up User Interface hierarchies.
     /// Use this as your first element in the Interface hierarchy.
     /// </summary>
-    [ProtoContract]
+    [ProtoContract(SkipConstructor = true)]
     public class FusCanvasTransform : FusComponent
     {
         /// <summary>

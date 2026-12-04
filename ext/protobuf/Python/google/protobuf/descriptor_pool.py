@@ -1,33 +1,9 @@
 # Protocol Buffers - Google's data interchange format
 # Copyright 2008 Google Inc.  All rights reserved.
-# https://developers.google.com/protocol-buffers/
 #
-# Redistribution and use in source and binary forms, with or without
-# modification, are permitted provided that the following conditions are
-# met:
-#
-#     * Redistributions of source code must retain the above copyright
-# notice, this list of conditions and the following disclaimer.
-#     * Redistributions in binary form must reproduce the above
-# copyright notice, this list of conditions and the following disclaimer
-# in the documentation and/or other materials provided with the
-# distribution.
-#     * Neither the name of Google Inc. nor the names of its
-# contributors may be used to endorse or promote products derived from
-# this software without specific prior written permission.
-#
-# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file or at
+# https://developers.google.com/open-source/licenses/bsd
 """Provides DescriptorPool to use as a container for proto2 descriptors.
 
 The DescriptorPool is used in conjection with a DescriptorDatabase to maintain
@@ -58,30 +34,16 @@ directly instead of this class.
 __author__ = 'matthewtoia@google.com (Matt Toia)'
 
 import collections
+import threading
 import warnings
 
 from google.protobuf import descriptor
 from google.protobuf import descriptor_database
 from google.protobuf import text_encoding
-
+from google.protobuf.internal import python_edition_defaults
+from google.protobuf.internal import python_message
 
 _USE_C_DESCRIPTORS = descriptor._USE_C_DESCRIPTORS  # pylint: disable=protected-access
-
-
-def _Deprecated(func):
-  """Mark functions as deprecated."""
-
-  def NewFunc(*args, **kwargs):
-    warnings.warn(
-        'Call to deprecated function %s(). Note: Do add unlinked descriptors '
-        'to descriptor_pool is wrong. Use Add() or AddSerializedFile() '
-        'instead.' % func.__name__,
-        category=DeprecationWarning)
-    return func(*args, **kwargs)
-  NewFunc.__name__ = func.__name__
-  NewFunc.__doc__ = func.__doc__
-  NewFunc.__dict__.update(func.__dict__)
-  return NewFunc
 
 
 def _NormalizeFullyQualifiedName(name):
@@ -108,11 +70,17 @@ def _OptionsOrNone(descriptor_proto):
 
 
 def _IsMessageSetExtension(field):
-  return (field.is_extension and
-          field.containing_type.has_options and
-          field.containing_type.GetOptions().message_set_wire_format and
-          field.type == descriptor.FieldDescriptor.TYPE_MESSAGE and
-          field.label == descriptor.FieldDescriptor.LABEL_OPTIONAL)
+  return (
+      field.is_extension
+      and field.containing_type.has_options
+      and field.containing_type.GetOptions().message_set_wire_format
+      and field.type == descriptor.FieldDescriptor.TYPE_MESSAGE
+      and not field.is_required
+      and not field.is_repeated
+  )
+
+
+_edition_defaults_lock = threading.Lock()
 
 
 class DescriptorPool(object):
@@ -120,9 +88,9 @@ class DescriptorPool(object):
 
   if _USE_C_DESCRIPTORS:
 
-   def __new__(cls, descriptor_db=None):
-     # pylint: disable=protected-access
-     return descriptor._message.DescriptorPool(descriptor_db)
+    def __new__(cls, descriptor_db=None):
+      # pylint: disable=protected-access
+      return descriptor._message.DescriptorPool(descriptor_db)
 
   def __init__(
       self, descriptor_db=None, use_deprecated_legacy_json_field_conflicts=False
@@ -154,6 +122,11 @@ class DescriptorPool(object):
     # full name or its tag number.
     self._extensions_by_name = collections.defaultdict(dict)
     self._extensions_by_number = collections.defaultdict(dict)
+    self._serialized_edition_defaults = (
+        python_edition_defaults._PROTOBUF_INTERNAL_PYTHON_EDITION_DEFAULTS
+    )
+    self._edition_defaults = None
+    self._feature_cache = dict()
 
   def _CheckConflictRegister(self, desc, desc_name, file_name):
     """Check if the descriptor name conflicts with another of the same name.
@@ -168,7 +141,8 @@ class DescriptorPool(object):
         (self._enum_descriptors, descriptor.EnumDescriptor),
         (self._service_descriptors, descriptor.ServiceDescriptor),
         (self._toplevel_extensions, descriptor.FieldDescriptor),
-        (self._top_enum_values, descriptor.EnumValueDescriptor)]:
+        (self._top_enum_values, descriptor.EnumValueDescriptor),
+    ]:
       if desc_name in register:
         old_desc = register[desc_name]
         if isinstance(old_desc, descriptor.EnumValueDescriptor):
@@ -176,18 +150,24 @@ class DescriptorPool(object):
         else:
           old_file = old_desc.file.name
 
-        if not isinstance(desc, descriptor_type) or (
-            old_file != file_name):
-          error_msg = ('Conflict register for file "' + file_name +
-                       '": ' + desc_name +
-                       ' is already defined in file "' +
-                       old_file + '". Please fix the conflict by adding '
-                       'package name on the proto file, or use different '
-                       'name for the duplication.')
+        if not isinstance(desc, descriptor_type) or (old_file != file_name):
+          error_msg = (
+              'Conflict register for file "'
+              + file_name
+              + '": '
+              + desc_name
+              + ' is already defined in file "'
+              + old_file
+              + '". Please fix the conflict by adding '
+              'package name on the proto file, or use different '
+              'name for the duplication.'
+          )
           if isinstance(desc, descriptor.EnumValueDescriptor):
-            error_msg += ('\nNote: enum values appear as '
-                          'siblings of the enum type instead of '
-                          'children of it.')
+            error_msg += (
+                '\nNote: enum values appear as '
+                'siblings of the enum type instead of '
+                'children of it.'
+            )
 
           raise TypeError(error_msg)
 
@@ -215,17 +195,13 @@ class DescriptorPool(object):
 
     # pylint: disable=g-import-not-at-top
     from google.protobuf import descriptor_pb2
+
     file_desc_proto = descriptor_pb2.FileDescriptorProto.FromString(
-        serialized_file_desc_proto)
+        serialized_file_desc_proto
+    )
     file_desc = self._ConvertFileProtoToFileDescriptor(file_desc_proto)
     file_desc.serialized_pb = serialized_file_desc_proto
     return file_desc
-
-  # Add Descriptor to descriptor pool is deprecated. Please use Add()
-  # or AddSerializedFile() to add a FileDescriptorProto instead.
-  @_Deprecated
-  def AddDescriptor(self, desc):
-    self._AddDescriptor(desc)
 
   # Never call this method. It is for internal usage only.
   def _AddDescriptor(self, desc):
@@ -245,12 +221,6 @@ class DescriptorPool(object):
 
     self._descriptors[desc.full_name] = desc
     self._AddFileDescriptor(desc.file)
-
-  # Add EnumDescriptor to descriptor pool is deprecated. Please use Add()
-  # or AddSerializedFile() to add a FileDescriptorProto instead.
-  @_Deprecated
-  def AddEnumDescriptor(self, enum_desc):
-    self._AddEnumDescriptor(enum_desc)
 
   # Never call this method. It is for internal usage only.
   def _AddEnumDescriptor(self, enum_desc):
@@ -273,8 +243,10 @@ class DescriptorPool(object):
     # Count the number of dots to see whether the enum is toplevel or nested
     # in a message. We cannot use enum_desc.containing_type at this stage.
     if enum_desc.file.package:
-      top_level = (enum_desc.full_name.count('.')
-                   - enum_desc.file.package.count('.') == 1)
+      top_level = (
+          enum_desc.full_name.count('.') - enum_desc.file.package.count('.')
+          == 1
+      )
     else:
       top_level = enum_desc.full_name.count('.') == 0
     if top_level:
@@ -282,16 +254,11 @@ class DescriptorPool(object):
       package = enum_desc.file.package
       for enum_value in enum_desc.values:
         full_name = _NormalizeFullyQualifiedName(
-            '.'.join((package, enum_value.name)))
+            '.'.join((package, enum_value.name))
+        )
         self._CheckConflictRegister(enum_value, full_name, file_name)
         self._top_enum_values[full_name] = enum_value
     self._AddFileDescriptor(enum_desc.file)
-
-  # Add ServiceDescriptor to descriptor pool is deprecated. Please use Add()
-  # or AddSerializedFile() to add a FileDescriptorProto instead.
-  @_Deprecated
-  def AddServiceDescriptor(self, service_desc):
-    self._AddServiceDescriptor(service_desc)
 
   # Never call this method. It is for internal usage only.
   def _AddServiceDescriptor(self, service_desc):
@@ -304,15 +271,10 @@ class DescriptorPool(object):
     if not isinstance(service_desc, descriptor.ServiceDescriptor):
       raise TypeError('Expected instance of descriptor.ServiceDescriptor.')
 
-    self._CheckConflictRegister(service_desc, service_desc.full_name,
-                                service_desc.file.name)
+    self._CheckConflictRegister(
+        service_desc, service_desc.full_name, service_desc.file.name
+    )
     self._service_descriptors[service_desc.full_name] = service_desc
-
-  # Add ExtensionDescriptor to descriptor pool is deprecated. Please use Add()
-  # or AddSerializedFile() to add a FileDescriptorProto instead.
-  @_Deprecated
-  def AddExtensionDescriptor(self, extension):
-    self._AddExtensionDescriptor(extension)
 
   # Never call this method. It is for internal usage only.
   def _AddExtensionDescriptor(self, extension):
@@ -327,41 +289,54 @@ class DescriptorPool(object):
       TypeError: when the specified extension is not a
         descriptor.FieldDescriptor.
     """
-    if not (isinstance(extension, descriptor.FieldDescriptor) and
-            extension.is_extension):
+    if not (
+        isinstance(extension, descriptor.FieldDescriptor)
+        and extension.is_extension
+    ):
       raise TypeError('Expected an extension descriptor.')
 
     if extension.extension_scope is None:
       self._CheckConflictRegister(
-          extension, extension.full_name, extension.file.name)
+          extension, extension.full_name, extension.file.name
+      )
       self._toplevel_extensions[extension.full_name] = extension
 
     try:
-      existing_desc = self._extensions_by_number[
-          extension.containing_type][extension.number]
+      existing_desc = self._extensions_by_number[extension.containing_type][
+          extension.number
+      ]
     except KeyError:
       pass
     else:
       if extension is not existing_desc:
         raise AssertionError(
             'Extensions "%s" and "%s" both try to extend message type "%s" '
-            'with field number %d.' %
-            (extension.full_name, existing_desc.full_name,
-             extension.containing_type.full_name, extension.number))
+            'with field number %d.'
+            % (
+                extension.full_name,
+                existing_desc.full_name,
+                extension.containing_type.full_name,
+                extension.number,
+            )
+        )
 
     self._extensions_by_number[extension.containing_type][
-        extension.number] = extension
+        extension.number
+    ] = extension
     self._extensions_by_name[extension.containing_type][
-        extension.full_name] = extension
+        extension.full_name
+    ] = extension
 
     # Also register MessageSet extensions with the type name.
     if _IsMessageSetExtension(extension):
       self._extensions_by_name[extension.containing_type][
-          extension.message_type.full_name] = extension
+          extension.message_type.full_name
+      ] = extension
 
-  @_Deprecated
-  def AddFileDescriptor(self, file_desc):
-    self._InternalAddFileDescriptor(file_desc)
+    if hasattr(extension.containing_type, '_concrete_class'):
+      python_message._AttachFieldHelpers(
+          extension.containing_type._concrete_class, extension
+      )
 
   # Never call this method. It is for internal usage only.
   def _InternalAddFileDescriptor(self, file_desc):
@@ -488,9 +463,11 @@ class DescriptorPool(object):
     top_name, _, sub_name = symbol.rpartition('.')
     try:
       message = self.FindMessageTypeByName(top_name)
-      assert (sub_name in message.extensions_by_name or
-              sub_name in message.fields_by_name or
-              sub_name in message.enum_values_by_name)
+      assert (
+          sub_name in message.extensions_by_name
+          or sub_name in message.fields_by_name
+          or sub_name in message.enum_values_by_name
+      )
       return message.file
     except (KeyError, AssertionError):
       raise KeyError('Cannot find a file containing %s' % symbol)
@@ -632,13 +609,24 @@ class DescriptorPool(object):
     """
     # Fallback to descriptor db if FindAllExtensionNumbers is provided.
     if self._descriptor_db and hasattr(
-        self._descriptor_db, 'FindAllExtensionNumbers'):
+        self._descriptor_db, 'FindAllExtensionNumbers'
+    ):
       full_name = message_descriptor.full_name
-      all_numbers = self._descriptor_db.FindAllExtensionNumbers(full_name)
-      for number in all_numbers:
-        if number in self._extensions_by_number[message_descriptor]:
-          continue
-        self._TryLoadExtensionFromDB(message_descriptor, number)
+      try:
+        all_numbers = self._descriptor_db.FindAllExtensionNumbers(full_name)
+      except:
+        pass
+      else:
+        if isinstance(all_numbers, list):
+          for number in all_numbers:
+            if number in self._extensions_by_number[message_descriptor]:
+              continue
+            self._TryLoadExtensionFromDB(message_descriptor, number)
+        else:
+          warnings.warn(
+              'FindAllExtensionNumbers() on fall back DB must return a list,'
+              ' not {0}'.format(type(all_numbers))
+          )
 
     return list(self._extensions_by_number[message_descriptor].values())
 
@@ -652,13 +640,17 @@ class DescriptorPool(object):
     if not self._descriptor_db:
       return
     # Only supported when FindFileContainingExtension is provided.
-    if not hasattr(
-        self._descriptor_db, 'FindFileContainingExtension'):
+    if not hasattr(self._descriptor_db, 'FindFileContainingExtension'):
       return
 
     full_name = message_descriptor.full_name
-    file_proto = self._descriptor_db.FindFileContainingExtension(
-        full_name, number)
+    file_proto = None
+    try:
+      file_proto = self._descriptor_db.FindFileContainingExtension(
+          full_name, number
+      )
+    except:
+      return
 
     if file_proto is None:
       return
@@ -666,8 +658,10 @@ class DescriptorPool(object):
     try:
       self._ConvertFileProtoToFileDescriptor(file_proto)
     except:
-      warn_msg = ('Unable to load proto file %s for extension number %d.' %
-                  (file_proto.name, number))
+      warn_msg = 'Unable to load proto file %s for extension number %d.' % (
+          file_proto.name,
+          number,
+      )
       warnings.warn(warn_msg, RuntimeWarning)
 
   def FindServiceByName(self, full_name):
@@ -703,6 +697,116 @@ class DescriptorPool(object):
     service_name, _, method_name = full_name.rpartition('.')
     service_descriptor = self.FindServiceByName(service_name)
     return service_descriptor.methods_by_name[method_name]
+
+  def SetFeatureSetDefaults(self, defaults):
+    """Sets the default feature mappings used during the build.
+
+    Args:
+      defaults: a FeatureSetDefaults message containing the new mappings.
+    """
+    if self._edition_defaults is not None:
+      raise ValueError(
+          "Feature set defaults can't be changed once the pool has started"
+          ' building!'
+      )
+
+    # pylint: disable=g-import-not-at-top
+    from google.protobuf import descriptor_pb2
+
+    if not isinstance(defaults, descriptor_pb2.FeatureSetDefaults):
+      raise TypeError('SetFeatureSetDefaults called with invalid type')
+
+    if defaults.minimum_edition > defaults.maximum_edition:
+      raise ValueError(
+          'Invalid edition range %s to %s'
+          % (
+              descriptor_pb2.Edition.Name(defaults.minimum_edition),
+              descriptor_pb2.Edition.Name(defaults.maximum_edition),
+          )
+      )
+
+    prev_edition = descriptor_pb2.Edition.EDITION_UNKNOWN
+    for d in defaults.defaults:
+      if d.edition == descriptor_pb2.Edition.EDITION_UNKNOWN:
+        raise ValueError('Invalid edition EDITION_UNKNOWN specified')
+      if prev_edition >= d.edition:
+        raise ValueError(
+            'Feature set defaults are not strictly increasing.  %s is greater'
+            ' than or equal to %s'
+            % (
+                descriptor_pb2.Edition.Name(prev_edition),
+                descriptor_pb2.Edition.Name(d.edition),
+            )
+        )
+      prev_edition = d.edition
+    self._edition_defaults = defaults
+
+  def _CreateDefaultFeatures(self, edition):
+    """Creates a FeatureSet message with defaults for a specific edition.
+
+    Args:
+      edition: the edition to generate defaults for.
+
+    Returns:
+      A FeatureSet message with defaults for a specific edition.
+    """
+    # pylint: disable=g-import-not-at-top
+    from google.protobuf import descriptor_pb2
+
+    with _edition_defaults_lock:
+      if not self._edition_defaults:
+        self._edition_defaults = descriptor_pb2.FeatureSetDefaults()
+        self._edition_defaults.ParseFromString(
+            self._serialized_edition_defaults
+        )
+
+    if edition < self._edition_defaults.minimum_edition:
+      raise TypeError(
+          'Edition %s is earlier than the minimum supported edition %s!'
+          % (
+              descriptor_pb2.Edition.Name(edition),
+              descriptor_pb2.Edition.Name(
+                  self._edition_defaults.minimum_edition
+              ),
+          )
+      )
+    if (
+        edition > self._edition_defaults.maximum_edition
+        and edition != descriptor_pb2.EDITION_UNSTABLE
+    ):
+      raise TypeError(
+          'Edition %s is later than the maximum supported edition %s!'
+          % (
+              descriptor_pb2.Edition.Name(edition),
+              descriptor_pb2.Edition.Name(
+                  self._edition_defaults.maximum_edition
+              ),
+          )
+      )
+    found = None
+    for d in self._edition_defaults.defaults:
+      if d.edition > edition:
+        break
+      found = d
+    if found is None:
+      raise TypeError(
+          'No valid default found for edition %s!'
+          % descriptor_pb2.Edition.Name(edition)
+      )
+
+    defaults = descriptor_pb2.FeatureSet()
+    defaults.CopyFrom(found.fixed_features)
+    defaults.MergeFrom(found.overridable_features)
+    return defaults
+
+  def _InternFeatures(self, features):
+    serialized = features.SerializeToString()
+    with _edition_defaults_lock:
+      cached = self._feature_cache.get(serialized)
+      if cached is None:
+        self._feature_cache[serialized] = features
+        cached = features
+    return cached
 
   def _FindFileContainingSymbolInDb(self, symbol):
     """Finds the file in descriptor DB containing the specified symbol.
@@ -744,17 +848,22 @@ class DescriptorPool(object):
       direct_deps = [self.FindFileByName(n) for n in file_proto.dependency]
       public_deps = [direct_deps[i] for i in file_proto.public_dependency]
 
+      # pylint: disable=g-import-not-at-top
+      from google.protobuf import descriptor_pb2
+
       file_descriptor = descriptor.FileDescriptor(
           pool=self,
           name=file_proto.name,
           package=file_proto.package,
           syntax=file_proto.syntax,
+          edition=descriptor_pb2.Edition.Name(file_proto.edition),
           options=_OptionsOrNone(file_proto),
           serialized_pb=file_proto.SerializeToString(),
           dependencies=direct_deps,
           public_dependencies=public_deps,
           # pylint: disable=protected-access
-          create_key=descriptor._internal_create_key)
+          create_key=descriptor._internal_create_key,
+      )
       scope = {}
 
       # This loop extracts all the message and enum types from all the
@@ -762,33 +871,51 @@ class DescriptorPool(object):
       # scope of available message types when defining the passed in
       # file proto.
       for dependency in built_deps:
-        scope.update(self._ExtractSymbols(
-            dependency.message_types_by_name.values()))
-        scope.update((_PrefixWithDot(enum.full_name), enum)
-                     for enum in dependency.enum_types_by_name.values())
+        scope.update(
+            self._ExtractSymbols(dependency.message_types_by_name.values())
+        )
+        scope.update(
+            (_PrefixWithDot(enum.full_name), enum)
+            for enum in dependency.enum_types_by_name.values()
+        )
 
       for message_type in file_proto.message_type:
         message_desc = self._ConvertMessageDescriptor(
-            message_type, file_proto.package, file_descriptor, scope,
-            file_proto.syntax)
-        file_descriptor.message_types_by_name[message_desc.name] = (
-            message_desc)
+            message_type,
+            file_proto.package,
+            file_descriptor,
+            scope,
+            file_proto.syntax,
+        )
+        file_descriptor.message_types_by_name[message_desc.name] = message_desc
 
       for enum_type in file_proto.enum_type:
         file_descriptor.enum_types_by_name[enum_type.name] = (
-            self._ConvertEnumDescriptor(enum_type, file_proto.package,
-                                        file_descriptor, None, scope, True))
+            self._ConvertEnumDescriptor(
+                enum_type,
+                file_proto.package,
+                file_descriptor,
+                None,
+                scope,
+                True,
+            )
+        )
 
       for index, extension_proto in enumerate(file_proto.extension):
         extension_desc = self._MakeFieldDescriptor(
-            extension_proto, file_proto.package, index, file_descriptor,
-            is_extension=True)
+            extension_proto,
+            file_proto.package,
+            index,
+            file_descriptor,
+            is_extension=True,
+        )
         extension_desc.containing_type = self._GetTypeFromScope(
-            file_descriptor.package, extension_proto.extendee, scope)
-        self._SetFieldType(extension_proto, extension_desc,
-                           file_descriptor.package, scope)
-        file_descriptor.extensions_by_name[extension_desc.name] = (
-            extension_desc)
+            file_descriptor.package, extension_proto.extendee, scope
+        )
+        self._SetFieldType(
+            extension_proto, extension_desc, file_descriptor.package, scope
+        )
+        file_descriptor.extensions_by_name[extension_desc.name] = extension_desc
 
       for desc_proto in file_proto.message_type:
         self._SetAllFieldTypes(file_proto.package, desc_proto, scope)
@@ -799,29 +926,36 @@ class DescriptorPool(object):
         desc_proto_prefix = ''
 
       for desc_proto in file_proto.message_type:
-        desc = self._GetTypeFromScope(
-            desc_proto_prefix, desc_proto.name, scope)
+        desc = self._GetTypeFromScope(desc_proto_prefix, desc_proto.name, scope)
         file_descriptor.message_types_by_name[desc_proto.name] = desc
 
       for index, service_proto in enumerate(file_proto.service):
         file_descriptor.services_by_name[service_proto.name] = (
-            self._MakeServiceDescriptor(service_proto, index, scope,
-                                        file_proto.package, file_descriptor))
+            self._MakeServiceDescriptor(
+                service_proto, index, scope, file_proto.package, file_descriptor
+            )
+        )
 
       self._file_descriptors[file_proto.name] = file_descriptor
 
     # Add extensions to the pool
+    def AddExtensionForNested(message_type):
+      for nested in message_type.nested_types:
+        AddExtensionForNested(nested)
+      for extension in message_type.extensions:
+        self._AddExtensionDescriptor(extension)
+
     file_desc = self._file_descriptors[file_proto.name]
     for extension in file_desc.extensions_by_name.values():
       self._AddExtensionDescriptor(extension)
     for message_type in file_desc.message_types_by_name.values():
-      for extension in message_type.extensions:
-        self._AddExtensionDescriptor(extension)
+      AddExtensionForNested(message_type)
 
     return file_desc
 
-  def _ConvertMessageDescriptor(self, desc_proto, package=None, file_desc=None,
-                                scope=None, syntax=None):
+  def _ConvertMessageDescriptor(
+      self, desc_proto, package=None, file_desc=None, scope=None, syntax=None
+  ):
     """Adds the proto to the pool in the specified package.
 
     Args:
@@ -850,18 +984,26 @@ class DescriptorPool(object):
 
     nested = [
         self._ConvertMessageDescriptor(
-            nested, desc_name, file_desc, scope, syntax)
-        for nested in desc_proto.nested_type]
+            nested, desc_name, file_desc, scope, syntax
+        )
+        for nested in desc_proto.nested_type
+    ]
     enums = [
-        self._ConvertEnumDescriptor(enum, desc_name, file_desc, None,
-                                    scope, False)
-        for enum in desc_proto.enum_type]
-    fields = [self._MakeFieldDescriptor(field, desc_name, index, file_desc)
-              for index, field in enumerate(desc_proto.field)]
+        self._ConvertEnumDescriptor(
+            enum, desc_name, file_desc, None, scope, False
+        )
+        for enum in desc_proto.enum_type
+    ]
+    fields = [
+        self._MakeFieldDescriptor(field, desc_name, index, file_desc)
+        for index, field in enumerate(desc_proto.field)
+    ]
     extensions = [
-        self._MakeFieldDescriptor(extension, desc_name, index, file_desc,
-                                  is_extension=True)
-        for index, extension in enumerate(desc_proto.extension)]
+        self._MakeFieldDescriptor(
+            extension, desc_name, index, file_desc, is_extension=True
+        )
+        for index, extension in enumerate(desc_proto.extension)
+    ]
     oneofs = [
         # pylint: disable=g-complex-comprehension
         descriptor.OneofDescriptor(
@@ -872,7 +1014,8 @@ class DescriptorPool(object):
             [],
             _OptionsOrNone(desc),
             # pylint: disable=protected-access
-            create_key=descriptor._internal_create_key)
+            create_key=descriptor._internal_create_key,
+        )
         for index, desc in enumerate(desc_proto.oneof_decl)
     ]
     extension_ranges = [(r.start, r.end) for r in desc_proto.extension_range]
@@ -896,9 +1039,10 @@ class DescriptorPool(object):
         file=file_desc,
         serialized_start=None,
         serialized_end=None,
-        syntax=syntax,
+        is_map_entry=desc_proto.options.map_entry,
         # pylint: disable=protected-access
-        create_key=descriptor._internal_create_key)
+        create_key=descriptor._internal_create_key,
+    )
     for nested in desc.nested_types:
       nested.containing_type = desc
     for enum in desc.enum_types:
@@ -914,8 +1058,15 @@ class DescriptorPool(object):
     self._descriptors[desc_name] = desc
     return desc
 
-  def _ConvertEnumDescriptor(self, enum_proto, package=None, file_desc=None,
-                             containing_type=None, scope=None, top_level=False):
+  def _ConvertEnumDescriptor(
+      self,
+      enum_proto,
+      package=None,
+      file_desc=None,
+      containing_type=None,
+      scope=None,
+      top_level=False,
+  ):
     """Make a protobuf EnumDescriptor given an EnumDescriptorProto protobuf.
 
     Args:
@@ -924,8 +1075,8 @@ class DescriptorPool(object):
       file_desc: The file containing the enum descriptor.
       containing_type: The type containing this enum.
       scope: Scope containing available types.
-      top_level: If True, the enum is a top level symbol. If False, the enum
-          is defined inside a message.
+      top_level: If True, the enum is a top level symbol. If False, the enum is
+        defined inside a message.
 
     Returns:
       The added descriptor
@@ -941,17 +1092,21 @@ class DescriptorPool(object):
     else:
       file_name = file_desc.name
 
-    values = [self._MakeEnumValueDescriptor(value, index)
-              for index, value in enumerate(enum_proto.value)]
-    desc = descriptor.EnumDescriptor(name=enum_proto.name,
-                                     full_name=enum_name,
-                                     filename=file_name,
-                                     file=file_desc,
-                                     values=values,
-                                     containing_type=containing_type,
-                                     options=_OptionsOrNone(enum_proto),
-                                     # pylint: disable=protected-access
-                                     create_key=descriptor._internal_create_key)
+    values = [
+        self._MakeEnumValueDescriptor(value, index)
+        for index, value in enumerate(enum_proto.value)
+    ]
+    desc = descriptor.EnumDescriptor(
+        name=enum_proto.name,
+        full_name=enum_name,
+        filename=file_name,
+        file=file_desc,
+        values=values,
+        containing_type=containing_type,
+        options=_OptionsOrNone(enum_proto),
+        # pylint: disable=protected-access
+        create_key=descriptor._internal_create_key,
+    )
     scope['.%s' % enum_name] = desc
     self._CheckConflictRegister(desc, desc.full_name, desc.file.name)
     self._enum_descriptors[enum_name] = desc
@@ -960,14 +1115,16 @@ class DescriptorPool(object):
     if top_level:
       for value in values:
         full_name = _NormalizeFullyQualifiedName(
-            '.'.join((package, value.name)))
+            '.'.join((package, value.name))
+        )
         self._CheckConflictRegister(value, full_name, file_name)
         self._top_enum_values[full_name] = value
 
     return desc
 
-  def _MakeFieldDescriptor(self, field_proto, message_name, index,
-                           file_desc, is_extension=False):
+  def _MakeFieldDescriptor(
+      self, field_proto, message_name, index, file_desc, is_extension=False
+  ):
     """Creates a field descriptor from a FieldDescriptorProto.
 
     For message and enum type fields, this method will do a look up
@@ -1016,7 +1173,8 @@ class DescriptorPool(object):
         json_name=json_name,
         file=file_desc,
         # pylint: disable=protected-access
-        create_key=descriptor._internal_create_key)
+        create_key=descriptor._internal_create_key,
+    )
 
   def _SetAllFieldTypes(self, package, desc_proto, scope):
     """Sets all the descriptor's fields's types.
@@ -1041,10 +1199,12 @@ class DescriptorPool(object):
     for field_proto, field_desc in zip(desc_proto.field, main_desc.fields):
       self._SetFieldType(field_proto, field_desc, nested_package, scope)
 
-    for extension_proto, extension_desc in (
-        zip(desc_proto.extension, main_desc.extensions)):
+    for extension_proto, extension_desc in zip(
+        desc_proto.extension, main_desc.extensions
+    ):
       extension_desc.containing_type = self._GetTypeFromScope(
-          nested_package, extension_proto.extendee, scope)
+          nested_package, extension_proto.extendee, scope
+      )
       self._SetFieldType(extension_proto, extension_desc, nested_package, scope)
 
     for nested_type in desc_proto.nested_type:
@@ -1071,10 +1231,13 @@ class DescriptorPool(object):
         field_proto.type = descriptor.FieldDescriptor.TYPE_ENUM
 
     field_desc.cpp_type = descriptor.FieldDescriptor.ProtoTypeToCppProtoType(
-        field_proto.type)
+        field_proto.type
+    )
 
-    if (field_proto.type == descriptor.FieldDescriptor.TYPE_MESSAGE
-        or field_proto.type == descriptor.FieldDescriptor.TYPE_GROUP):
+    if (
+        field_proto.type == descriptor.FieldDescriptor.TYPE_MESSAGE
+        or field_proto.type == descriptor.FieldDescriptor.TYPE_GROUP
+    ):
       field_desc.message_type = desc
 
     if field_proto.type == descriptor.FieldDescriptor.TYPE_ENUM:
@@ -1085,8 +1248,10 @@ class DescriptorPool(object):
       field_desc.default_value = []
     elif field_proto.HasField('default_value'):
       field_desc.has_default_value = True
-      if (field_proto.type == descriptor.FieldDescriptor.TYPE_DOUBLE or
-          field_proto.type == descriptor.FieldDescriptor.TYPE_FLOAT):
+      if (
+          field_proto.type == descriptor.FieldDescriptor.TYPE_DOUBLE
+          or field_proto.type == descriptor.FieldDescriptor.TYPE_FLOAT
+      ):
         field_desc.default_value = float(field_proto.default_value)
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_STRING:
         field_desc.default_value = field_proto.default_value
@@ -1094,10 +1259,12 @@ class DescriptorPool(object):
         field_desc.default_value = field_proto.default_value.lower() == 'true'
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_ENUM:
         field_desc.default_value = field_desc.enum_type.values_by_name[
-            field_proto.default_value].number
+            field_proto.default_value
+        ].number
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_BYTES:
         field_desc.default_value = text_encoding.CUnescape(
-            field_proto.default_value)
+            field_proto.default_value
+        )
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_MESSAGE:
         field_desc.default_value = None
       else:
@@ -1105,11 +1272,13 @@ class DescriptorPool(object):
         field_desc.default_value = int(field_proto.default_value)
     else:
       field_desc.has_default_value = False
-      if (field_proto.type == descriptor.FieldDescriptor.TYPE_DOUBLE or
-          field_proto.type == descriptor.FieldDescriptor.TYPE_FLOAT):
+      if (
+          field_proto.type == descriptor.FieldDescriptor.TYPE_DOUBLE
+          or field_proto.type == descriptor.FieldDescriptor.TYPE_FLOAT
+      ):
         field_desc.default_value = 0.0
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_STRING:
-        field_desc.default_value = u''
+        field_desc.default_value = ''
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_BOOL:
         field_desc.default_value = False
       elif field_proto.type == descriptor.FieldDescriptor.TYPE_ENUM:
@@ -1144,10 +1313,12 @@ class DescriptorPool(object):
         options=_OptionsOrNone(value_proto),
         type=None,
         # pylint: disable=protected-access
-        create_key=descriptor._internal_create_key)
+        create_key=descriptor._internal_create_key,
+    )
 
-  def _MakeServiceDescriptor(self, service_proto, service_index, scope,
-                             package, file_desc):
+  def _MakeServiceDescriptor(
+      self, service_proto, service_index, scope, package, file_desc
+  ):
     """Make a protobuf ServiceDescriptor given a ServiceDescriptorProto.
 
     Args:
@@ -1166,9 +1337,12 @@ class DescriptorPool(object):
     else:
       service_name = service_proto.name
 
-    methods = [self._MakeMethodDescriptor(method_proto, service_name, package,
-                                          scope, index)
-               for index, method_proto in enumerate(service_proto.method)]
+    methods = [
+        self._MakeMethodDescriptor(
+            method_proto, service_name, package, scope, index
+        )
+        for index, method_proto in enumerate(service_proto.method)
+    ]
     desc = descriptor.ServiceDescriptor(
         name=service_proto.name,
         full_name=service_name,
@@ -1177,13 +1351,15 @@ class DescriptorPool(object):
         options=_OptionsOrNone(service_proto),
         file=file_desc,
         # pylint: disable=protected-access
-        create_key=descriptor._internal_create_key)
+        create_key=descriptor._internal_create_key,
+    )
     self._CheckConflictRegister(desc, desc.full_name, desc.file.name)
     self._service_descriptors[service_name] = desc
     return desc
 
-  def _MakeMethodDescriptor(self, method_proto, service_name, package, scope,
-                            index):
+  def _MakeMethodDescriptor(
+      self, method_proto, service_name, package, scope, index
+  ):
     """Creates a method descriptor from a MethodDescriptorProto.
 
     Args:
@@ -1197,10 +1373,10 @@ class DescriptorPool(object):
       An initialized MethodDescriptor object.
     """
     full_name = '.'.join((service_name, method_proto.name))
-    input_type = self._GetTypeFromScope(
-        package, method_proto.input_type, scope)
+    input_type = self._GetTypeFromScope(package, method_proto.input_type, scope)
     output_type = self._GetTypeFromScope(
-        package, method_proto.output_type, scope)
+        package, method_proto.output_type, scope
+    )
     return descriptor.MethodDescriptor(
         name=method_proto.name,
         full_name=full_name,
@@ -1212,13 +1388,15 @@ class DescriptorPool(object):
         server_streaming=method_proto.server_streaming,
         options=_OptionsOrNone(method_proto),
         # pylint: disable=protected-access
-        create_key=descriptor._internal_create_key)
+        create_key=descriptor._internal_create_key,
+    )
 
   def _ExtractSymbols(self, descriptors):
     """Pulls out all the symbols from descriptor protos.
 
     Args:
       descriptors: The messages to extract descriptors from.
+
     Yields:
       A two element tuple of the type name and descriptor object.
     """
@@ -1278,7 +1456,7 @@ def _PrefixWithDot(name):
 
 
 if _USE_C_DESCRIPTORS:
-  # TODO(amauryfa): This pool could be constructed from Python code, when we
+  # TODO: This pool could be constructed from Python code, when we
   # support a flag like 'use_cpp_generated_pool=True'.
   # pylint: disable=protected-access
   _DEFAULT = descriptor._message.default_pool
