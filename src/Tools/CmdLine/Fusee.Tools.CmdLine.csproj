@@ -52,7 +52,6 @@
 		<!-- Always update the the python plugin in /ext and requirements.txt to the same version -->
 		<PackageReference Include="Google.Protobuf.Tools" Version="3.26.0" />
 
-		<PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
 	</ItemGroup>
 
 	<!-- BUILD THE BLENDER ADDON (Re-Generate Python .fus Serialization code and build zip file)

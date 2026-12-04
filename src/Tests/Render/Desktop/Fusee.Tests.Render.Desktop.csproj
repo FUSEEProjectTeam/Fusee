@@ -17,7 +17,7 @@
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\Labyrinth\Core\Fusee.Examples.Labyrinth.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\Materials\Core\Fusee.Examples.Materials.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\PointCloudPotree2\Core\Fusee.Examples.PointCloudPotree2.Core.csproj" />
-		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\RenderContextonly\Core\Fusee.Examples.RenderContextonly.Core.csproj" />
+		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\RenderContextOnly\Core\Fusee.Examples.RenderContextOnly.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\RenderLayer\Core\Fusee.Examples.RenderLayer.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\GeometryEditing\Core\Fusee.Examples.GeometryEditing.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\MeshingAround\Core\Fusee.Examples.MeshingAround.Core.csproj" />
@@ -26,10 +26,10 @@
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\Deferred\Core\Fusee.Examples.Deferred.Core.csproj" />
 		<ProjectReference Include="$(FuseeEngineRoot)\Examples\Complete\UI\Core\Fusee.Examples.UI.Core.csproj" />
 
-		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
-		<PackageReference Include="NUnit" Version="4.3.2" />
-		<PackageReference Include="NUnitLite" Version="4.3.2" />
-		<PackageReference Include="NUnit.Analyzers" Version="4.7.0">
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+		<PackageReference Include="NUnit" Version="5.0.0" />
+		<PackageReference Include="NUnitLite" Version="5.0.0" />
+		<PackageReference Include="NUnit.Analyzers" Version="4.15.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
