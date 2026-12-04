@@ -4,6 +4,7 @@ using Fusee.Engine.Core;
 using OpenTK.Graphics.OpenGL;
 using OpenTK.Windowing.Common.Input;
 using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using System;
@@ -11,6 +12,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using ErrorCode = OpenTK.Windowing.GraphicsLibraryFramework.ErrorCode;
 using Image = OpenTK.Windowing.Common.Input.Image;
 using PixelFormat = OpenTK.Graphics.OpenGL.PixelFormat;
 
@@ -26,6 +28,9 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
     public class RenderCanvasImp : IRenderCanvasImp
     {
         #region Fields
+
+        // GLFW keeps just the pointer to the callback, so the delegate needs a static root.
+        private static readonly GLFWCallbacks.ErrorCallback GlfwErrorCallback = ReportGlfwError;
 
         //Some tryptichon related variables.
         private bool _videoWallMode = false;
@@ -71,14 +76,21 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
         private int _height;
 
         /// <summary>
+        /// Gets a value indicating whether the windowing platform provides and accepts absolute window
+        /// positions. <see langword="false"/> for the Wayland platform, where the compositor places and
+        /// moves windows itself.
+        /// </summary>
+        private static bool SupportsWindowPosition => GLFW.GetPlatform() != Platform.Wayland;
+
+        /// <summary>
         /// The Y-position (px) of the top left corner of the game window.
         /// </summary>
-        protected internal int Top { get => _gameWindow.Bounds.Min.Y; }
+        protected internal int Top => SupportsWindowPosition ? _gameWindow.Bounds.Min.Y : 0;
 
         /// <summary>
         /// The X-position (px) of the top left corner of the game window.
         /// </summary>
-        protected internal int Left { get => _gameWindow.Bounds.Min.X; }
+        protected internal int Left => SupportsWindowPosition ? _gameWindow.Bounds.Min.X : 0;
 
         /// <summary>
         /// Gets and sets the caption(title of the window).
@@ -212,6 +224,14 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
         #region Constructors
 
         /// <summary>
+        /// Installs the GLFW error handler, which has to happen before the first window is created.
+        /// </summary>
+        static RenderCanvasImp()
+        {
+            GLFWProvider.SetErrorCallback(GlfwErrorCallback);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="RenderCanvasImp"/> class.
         /// </summary>
         /// <param name="icon">The window icon to use</param>
@@ -250,7 +270,8 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
                 Handle = _gameWindow.Context.WindowPtr
             };
 
-            _gameWindow.CenterWindow();
+            if (SupportsWindowPosition)
+                _gameWindow.CenterWindow();
 
             // convert icon to OpenTKImage
             if (icon != null)
@@ -326,6 +347,24 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
         #region Members
 
         /// <summary>
+        /// Reports GLFW errors that only say the platform does not offer an operation (like window
+        /// positioning or window icons on Wayland) or that GLFW was asked before it initialized, and
+        /// rethrows every other error the way OpenTK's default GLFW error handler does.
+        /// </summary>
+        private static void ReportGlfwError(ErrorCode error, string description)
+        {
+            if (error is ErrorCode.FeatureUnavailable or ErrorCode.NotInitialized ||
+                error == ErrorCode.PlatformError && !string.IsNullOrEmpty(description) &&
+                description.Contains("position", StringComparison.OrdinalIgnoreCase))
+            {
+                Diagnostics.Debug($"GLFW: {description}");
+                return;
+            }
+
+            throw new GLFWException(description, error);
+        }
+
+        /// <summary>
         /// Makes no GraphicsContext current on the calling thread.
         /// Needed in multi-threaded applications if one thread creates the app but it is run on another: call this after <see cref="RenderCanvas.InitApp"/>.
         /// </summary>
@@ -392,7 +431,11 @@ namespace Fusee.Engine.Imp.Graphics.Desktop
         private void ResizeWindow(int width, int height, int left, int top)
         {
             _gameWindow.WindowBorder = _windowBorderHidden ? OpenTK.Windowing.Common.WindowBorder.Hidden : OpenTK.Windowing.Common.WindowBorder.Resizable;
-            _gameWindow.Bounds = new OpenTK.Mathematics.Box2i(left, top, width, height);
+
+            if (SupportsWindowPosition)
+                _gameWindow.Bounds = new OpenTK.Mathematics.Box2i(left, top, width, height);
+            else
+                _gameWindow.Size = new OpenTK.Mathematics.Vector2i(width, height);
         }
 
         /// <summary>
