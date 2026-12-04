@@ -308,7 +308,7 @@ namespace Fusee.Examples.PointCloudPotree2.Wpf
             // Inject Fusee.Engine.Base InjectMe dependencies
             IO.IOImp = new IOImp();
 
-            var fap = new FileAssetProvider("Assets");
+            var fap = new FileAssetProvider(Path.Combine(System.AppContext.BaseDirectory, "Assets"));
             fap.RegisterTypeHandler(
                 new AssetHandler
                 {

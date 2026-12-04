@@ -16,7 +16,7 @@ namespace Fusee.Examples.GeometryEditing.Desktop
             // Inject Fusee.Engine.Base InjectMe dependencies
             IO.IOImp = new Fusee.Base.Imp.Desktop.IOImp();
 
-            var fap = new Fusee.Base.Imp.Desktop.FileAssetProvider("Assets");
+            var fap = new Fusee.Base.Imp.Desktop.FileAssetProvider(Path.Combine(System.AppContext.BaseDirectory, "Assets"));
             fap.RegisterTypeHandler(
                 new AssetHandler
                 {

@@ -16,7 +16,9 @@ namespace Fusee.Examples.AdvancedUI.Desktop
             // Inject Fusee.Engine.Base InjectMe dependencies
             IO.IOImp = new IOImp();
 
-            var fap = new Fusee.Base.Imp.Desktop.FileAssetProvider("Assets");
+            // Resolve the asset directory against the executable's own directory so the
+            // example runs regardless of the current working directory (e.g. `dotnet run`).
+            var fap = new Fusee.Base.Imp.Desktop.FileAssetProvider(Path.Combine(System.AppContext.BaseDirectory, "Assets"));
             fap.RegisterTypeHandler(
                 new AssetHandler
                 {
