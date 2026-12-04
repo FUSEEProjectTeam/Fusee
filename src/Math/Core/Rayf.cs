@@ -43,7 +43,7 @@ namespace Fusee.Math.Core
             {
                 if (_inverseDirty)
                 {
-                    _inverse = new float3(1 / Direction.x, 1 / Direction.y, 1 / Direction.z).Normalize();
+                    _inverse = new float3(1 / Direction.x, 1 / Direction.y, 1 / Direction.z);
                     _inverseDirty = false;
                 }
 

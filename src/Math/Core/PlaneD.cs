@@ -98,6 +98,9 @@ namespace Fusee.Math.Core
         public PlaneD Normalize()
         {
             var mag = System.Math.Sqrt(A * A + B * B + C * C);
+            if (mag <= M.EpsilonDouble)
+                return this;
+
             var a = A / mag;
             var b = B / mag;
             var c = C / mag;
@@ -129,7 +132,13 @@ namespace Fusee.Math.Core
             var numerator = System.Math.Abs((A * other.A) + (B * other.B) + (C * other.C));
             var denominator = Normal.Length * other.Normal.Length;
 
+            if (denominator <= M.EpsilonDouble)
+                return 0;
+
             var cosAlpha = numerator / denominator;
+
+            // Clamp against rounding errors so Acos never receives a value slightly outside [-1, 1].
+            cosAlpha = System.Math.Clamp(cosAlpha, -1.0, 1.0);
 
             return System.Math.Acos(cosAlpha);
         }
@@ -366,13 +375,13 @@ namespace Fusee.Math.Core
         /// <summary>
         /// Indicates whether this plane is equal to another object.
         /// </summary>
-        /// <param name="obj">The object. This method will throw an exception if the object isn't of type <see cref="PlaneD"/>.</param>
+        /// <param name="obj">The object to compare to. Returns false if the object isn't of type <see cref="PlaneD"/>.</param>
         /// <returns></returns>
         public override bool Equals(object? obj)
         {
-            if (obj?.GetType() != typeof(PlaneD)) throw new ArgumentException($"{obj} is not of Type 'Plane'.");
+            if (!(obj is PlaneD other))
+                return false;
 
-            var other = (PlaneD)obj;
             return
                 System.Math.Abs(A - other.A) < M.EpsilonDouble &&
                 System.Math.Abs(B - other.B) < M.EpsilonDouble &&

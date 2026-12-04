@@ -943,8 +943,7 @@ namespace Fusee.Math.Core
         /// <returns>True if both objects are QuaternionDs of equal value. Otherwise it returns false.</returns>
         public override bool Equals(object? other)
         {
-            if (other is QuaternionD == false) return false;
-            return this == (QuaternionD)other;
+            return other is QuaternionD q && this == q;
         }
 
         #endregion public override bool Equals (object o)
@@ -957,7 +956,7 @@ namespace Fusee.Math.Core
         /// <returns>A hash code formed from the bitwise XOR of this objects members.</returns>
         public override int GetHashCode()
         {
-            return xyz.GetHashCode() ^ w.GetHashCode();
+            return System.HashCode.Combine(xyz, w);
         }
 
         #endregion public override int GetHashCode ()

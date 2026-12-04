@@ -39,7 +39,7 @@ namespace Fusee.Math.Core
         /// Returns hash code
         /// </summary>
         /// <returns></returns>
-        public override int GetHashCode() => Values.GetHashCode() + Vectors.GetHashCode();
+        public override int GetHashCode() => System.HashCode.Combine(Values, Vectors);
 
         /// <summary>
         /// Checks if two EigenD values are the same

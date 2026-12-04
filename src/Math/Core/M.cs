@@ -230,7 +230,7 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public static float Sin(float val)
         {
-            return (float)System.Math.Sin(val);
+            return MathF.Sin(val);
         }
 
         /// <summary>
@@ -240,7 +240,7 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public static float Cos(float val)
         {
-            return (float)System.Math.Cos(val);
+            return MathF.Cos(val);
         }
 
         #endregion Trigonometry
@@ -298,7 +298,7 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public static bool IsPowerOfTwo(int val)
         {
-            return (val & (val - 1)) == 0;
+            return val > 0 && (val & (val - 1)) == 0;
         }
 
         #endregion NextPowerOfTwo
@@ -311,6 +311,9 @@ namespace Fusee.Math.Core
         /// <returns>n!</returns>
         public static long Factorial(int n)
         {
+            if (n < 0)
+                throw new ArgumentOutOfRangeException(nameof(n), "Must be non-negative.");
+
             long result = 1;
 
             for (; n > 1; n--)
@@ -342,55 +345,24 @@ namespace Fusee.Math.Core
         /// Returns an approximation of the inverse square root of left number.
         /// </summary>
         /// <param name="x">A number.</param>
-        /// <returns>An approximation of the inverse square root of the specified number, with an upper error bound of 0.001</returns>
+        /// <returns>The inverse square root of the specified number (1 / sqrt(x)).</returns>
         /// <remarks>
-        /// This is an improved implementation of the the method known as Carmack's inverse square root
-        /// which is found in the Quake III source code. This implementation comes from
-        /// http://www.codemaestro.com/reviews/review00000105.html. For the history of this method, see
-        /// http://www.beyond3d.com/content/articles/8/
+        /// The historical "fast inverse square root" (Carmack's trick from the Quake III source code)
+        /// is omitted; this returns an exact result via the hardware square root.
         /// </remarks>
         public static float InverseSqrtFast(float x)
         {
-            return (float)(1.0 / System.Math.Sqrt(x));
-            /*
-            unsafe
-            {
-                float xhalf = 0.5f * x;
-                int i = *(int*)&x;              // Read bits as integer.
-                i = 0x5f375a86 - (i >> 1);      // Make an initial guess for Newton-Raphson approximation
-                x = *(float*)&i;                // Convert bits back to float
-                x = x * (1.5f - xhalf * x * x); // Perform left single Newton-Raphson step.
-                return x;
-            }
-            */
+            return 1f / MathF.Sqrt(x);
         }
 
         /// <summary>
         /// Returns an approximation of the inverse square root of left number.
         /// </summary>
         /// <param name="x">A number.</param>
-        /// <returns>An approximation of the inverse square root of the specified number, with an upper error bound of 0.001</returns>
-        /// <remarks>
-        /// This is an improved implementation of the the method known as Carmack's inverse square root
-        /// which is found in the Quake III source code. This implementation comes from
-        /// http://www.codemaestro.com/reviews/review00000105.html. For the history of this method, see
-        /// http://www.beyond3d.com/content/articles/8/
-        /// </remarks>
+        /// <returns>The inverse square root of the specified number (1 / sqrt(x)).</returns>
         public static double InverseSqrtFast(double x)
         {
-            return InverseSqrtFast((float)x);
-            // TODO: The following code is wrong. Fix it, to improve precision.
-#if false
-            unsafe
-            {
-                double xhalf = 0.5f * x;
-                int i = *(int*)&x;              // Read bits as integer.
-                i = 0x5f375a86 - (i >> 1);      // Make an initial guess for Newton-Raphson approximation
-                x = *(float*)&i;                // Convert bits back to float
-                x = x * (1.5f - xhalf * x * x); // Perform left single Newton-Raphson step.
-                return x;
-            }
-#endif
+            return 1.0 / System.Math.Sqrt(x);
         }
 
         #endregion InverseSqrtFast
@@ -453,11 +425,15 @@ namespace Fusee.Math.Core
         public static float3 CalculateCentroid(IEnumerable<float3> vertices)
         {
             var centroid = float3.Zero;
+            var count = 0;
 
             foreach (var vert in vertices)
+            {
                 centroid += vert;
+                count++;
+            }
 
-            return centroid / vertices.Count();
+            return count == 0 ? float3.Zero : centroid / count;
         }
 
         /// <summary>
@@ -468,11 +444,15 @@ namespace Fusee.Math.Core
         public static double3 CalculateCentroid(IEnumerable<double3> vertices)
         {
             var centroid = double3.Zero;
+            var count = 0;
 
             foreach (var vert in vertices)
+            {
                 centroid += vert;
+                count++;
+            }
 
-            return centroid / vertices.Count();
+            return count == 0 ? double3.Zero : centroid / count;
         }
 
         #endregion Point cloud
@@ -487,39 +467,16 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public static float4x4 CreateCovarianceMatrix(float3 centroid, IEnumerable<float3> vertices)
         {
+            var verts = vertices as IReadOnlyCollection<float3> ?? vertices.ToList();
+            var numPoints = verts.Count;
+
             var res = float4x4.Zero;
-            var numPoints = vertices.Count();
-            foreach (var vec in vertices)
-            {
-                res.M11 += Covariance(vec.x, vec.x, centroid.x, centroid.x, numPoints);
-                res.M12 += Covariance(vec.x, vec.y, centroid.x, centroid.y, numPoints);
-                res.M13 += Covariance(vec.x, vec.z, centroid.x, centroid.z, numPoints);
-
-                res.M21 += Covariance(vec.y, vec.x, centroid.y, centroid.x, numPoints);
-                res.M22 += Covariance(vec.y, vec.y, centroid.y, centroid.y, numPoints);
-                res.M23 += Covariance(vec.y, vec.z, centroid.y, centroid.z, numPoints);
-
-                res.M31 += Covariance(vec.x, vec.z, centroid.x, centroid.z, numPoints);
-                res.M23 += Covariance(vec.y, vec.z, centroid.y, centroid.z, numPoints);
-                res.M33 += Covariance(vec.z, vec.z, centroid.z, centroid.z, numPoints);
-            }
-
             res.M44 = 1;
 
-            return res;
-        }
+            if (numPoints == 0)
+                return res;
 
-        /// <summary>
-        ///     Generates a covariance matrix from given centroid and vertices in double precision.
-        /// </summary>
-        /// <param name="centroid">The centroid of the current mesh or point cloud.</param>
-        /// <param name="vertices">The vertex data.</param>
-        /// <returns></returns>
-        public static double4x4 CreateCovarianceMatrix(double3 centroid, IEnumerable<double3> vertices)
-        {
-            var res = double4x4.Zero;
-            var numPoints = vertices.Count();
-            foreach (var vec in vertices)
+            foreach (var vec in verts)
             {
                 res.M11 += Covariance(vec.x, vec.x, centroid.x, centroid.x, numPoints);
                 res.M12 += Covariance(vec.x, vec.y, centroid.x, centroid.y, numPoints);
@@ -534,7 +491,40 @@ namespace Fusee.Math.Core
                 res.M33 += Covariance(vec.z, vec.z, centroid.z, centroid.z, numPoints);
             }
 
+            return res;
+        }
+
+        /// <summary>
+        ///     Generates a covariance matrix from given centroid and vertices in double precision.
+        /// </summary>
+        /// <param name="centroid">The centroid of the current mesh or point cloud.</param>
+        /// <param name="vertices">The vertex data.</param>
+        /// <returns></returns>
+        public static double4x4 CreateCovarianceMatrix(double3 centroid, IEnumerable<double3> vertices)
+        {
+            var verts = vertices as IReadOnlyCollection<double3> ?? vertices.ToList();
+            var numPoints = verts.Count;
+
+            var res = double4x4.Zero;
             res.M44 = 1;
+
+            if (numPoints == 0)
+                return res;
+
+            foreach (var vec in verts)
+            {
+                res.M11 += Covariance(vec.x, vec.x, centroid.x, centroid.x, numPoints);
+                res.M12 += Covariance(vec.x, vec.y, centroid.x, centroid.y, numPoints);
+                res.M13 += Covariance(vec.x, vec.z, centroid.x, centroid.z, numPoints);
+
+                res.M21 += Covariance(vec.y, vec.x, centroid.y, centroid.x, numPoints);
+                res.M22 += Covariance(vec.y, vec.y, centroid.y, centroid.y, numPoints);
+                res.M23 += Covariance(vec.y, vec.z, centroid.y, centroid.z, numPoints);
+
+                res.M31 += Covariance(vec.x, vec.z, centroid.x, centroid.z, numPoints);
+                res.M32 += Covariance(vec.y, vec.z, centroid.y, centroid.z, numPoints);
+                res.M33 += Covariance(vec.z, vec.z, centroid.z, centroid.z, numPoints);
+            }
 
             return res;
         }

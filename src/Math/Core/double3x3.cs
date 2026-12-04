@@ -115,6 +115,56 @@ namespace Fusee.Math.Core
             }
         }
 
+        #region Invert
+
+        /// <summary>
+        ///     Returns the inverse of this instance.
+        /// </summary>
+        public double3x3 Invert()
+        {
+            return Invert(this);
+        }
+
+        /// <summary>
+        ///     Calculate the inverse of the given matrix.
+        ///     If the matrix is singular this throws an <see cref="InvalidOperationException"/>.
+        /// </summary>
+        /// <param name="mat">The matrix to invert.</param>
+        /// <returns>The inverse of the given matrix.</returns>
+        public static double3x3 Invert(double3x3 mat)
+        {
+            double a = mat.M11, b = mat.M12, c = mat.M13;
+            double d = mat.M21, e = mat.M22, f = mat.M23;
+            double g = mat.M31, h = mat.M32, i = mat.M33;
+
+            // Cofactor transposed (adjugate) entries: cXY = cofactor(Y, X).
+            double c00 = e * i - f * h;
+            double c01 = c * h - b * i;
+            double c02 = b * f - c * e;
+            double c10 = f * g - d * i;
+            double c11 = a * i - c * g;
+            double c12 = c * d - a * f;
+            double c20 = d * h - e * g;
+            double c21 = b * g - a * h;
+            double c22 = a * e - b * d;
+
+            double det = a * c00 + b * c10 + c * c20;
+
+            if (System.Math.Abs(det) < double.Epsilon)
+            {
+                throw new InvalidOperationException("Matrix is singular and cannot be inverted.");
+            }
+
+            double invDet = 1.0 / det;
+
+            return new double3x3(
+                c00 * invDet, c01 * invDet, c02 * invDet,
+                c10 * invDet, c11 * invDet, c12 * invDet,
+                c20 * invDet, c21 * invDet, c22 * invDet);
+        }
+
+        #endregion Invert
+
         /// <summary>
         ///     The first column of this matrix
         /// </summary>
@@ -535,7 +585,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return Row1.GetHashCode() ^ Row2.GetHashCode() ^ Row3.GetHashCode();
+            return System.HashCode.Combine(Row1, Row2, Row3);
         }
 
         #endregion public override int GetHashCode()
@@ -549,10 +599,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is double3x3))
-                return false;
-
-            return Equals((double3x3)obj);
+            return obj is double3x3 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

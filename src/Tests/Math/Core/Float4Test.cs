@@ -112,6 +112,16 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(new float4(1, 2, 3, 4), actual);
         }
 
+        [Fact]
+        public void Constructor_FromInt4()
+        {
+            var vec = new int4(1, 2, 3, 4);
+
+            var actual = new float4(vec);
+
+            Assert.Equal(new float4(1, 2, 3, 4), actual);
+        }
+
         #endregion
 
         #region Instance
@@ -276,6 +286,26 @@ namespace Fusee.Tests.Math.Core
             var actual = float4.Subtract(left, right);
 
             Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void Add_VectorScalar_Static()
+        {
+            var vec = new float4(1, 2, 3, 4);
+
+            var actual = float4.Add(vec, 10);
+
+            Assert.Equal(new float4(11, 12, 13, 14), actual);
+        }
+
+        [Fact]
+        public void Subtract_VectorScalar_Static()
+        {
+            var vec = new float4(1, 2, 3, 4);
+
+            var actual = float4.Subtract(vec, 10);
+
+            Assert.Equal(new float4(-9, -8, -7, -6), actual);
         }
 
         [Theory]
@@ -500,6 +530,26 @@ namespace Fusee.Tests.Math.Core
         }
 
         [Fact]
+        public void Add_VectorScalar_Operator()
+        {
+            var vec = new float4(1, 2, 3, 4);
+
+            var actual = vec + 2;
+
+            Assert.Equal(new float4(3, 4, 5, 6), actual);
+        }
+
+        [Fact]
+        public void Subtract_VectorScalar_Operator()
+        {
+            var vec = new float4(1, 2, 3, 4);
+
+            var actual = vec - 2;
+
+            Assert.Equal(new float4(-1, 0, 1, 2), actual);
+        }
+
+        [Fact]
         public void UnaryNegation_isNegative()
         {
             var vec = new float4(1, 1, 1, 1);
@@ -587,6 +637,16 @@ namespace Fusee.Tests.Math.Core
         public void Cast_FromDouble4()
         {
             var vec = new double4(1, 1, 1, 1);
+
+            var actual = (float4)vec;
+
+            Assert.Equal(new float4(1, 1, 1, 1), actual);
+        }
+
+        [Fact]
+        public void Cast_FromInt4()
+        {
+            var vec = new int4(1, 1, 1, 1);
 
             var actual = (float4)vec;
 

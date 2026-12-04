@@ -367,12 +367,12 @@ namespace Fusee.Math.Core
         #region Min
 
         /// <summary>
-        /// Returns the float3 with the minimum magnitude
+        /// Returns the float2 with the minimum magnitude
         /// </summary>
         /// <param name="left">Left operand</param>
         /// <param name="right">Right operand</param>
         /// <returns>
-        /// The minimum float3
+        /// The minimum float2
         /// </returns>
         public static float2 Min(float2 left, float2 right)
         {
@@ -384,12 +384,12 @@ namespace Fusee.Math.Core
         #region Max
 
         /// <summary>
-        /// Returns the float3 with the minimum magnitude
+        /// Returns the float2 with the maximum magnitude
         /// </summary>
         /// <param name="left">Left operand</param>
         /// <param name="right">Right operand</param>
         /// <returns>
-        /// The minimum float3
+        /// The maximum float2
         /// </returns>
         public static float2 Max(float2 left, float2 right)
         {
@@ -541,7 +541,7 @@ namespace Fusee.Math.Core
         /// <param name="u">First Barycentric Coordinate</param>
         /// <param name="v">Second Barycentric Coordinate</param>
         /// <returns>
-        /// a when u=1,v=9, b when u=0,v=1, c when u=v=1, and a linear combination of a,b,c otherwise
+        /// a when u=1,v=0, b when u=0,v=1, c when u=v=0, and a linear combination of a,b,c otherwise
         /// </returns>
         public static float2 Barycentric(float2 a, float2 b, float2 c, float u, float v)
         {
@@ -851,7 +851,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode();
+            return System.HashCode.Combine(x, y);
         }
 
         #endregion public override int GetHashCode()
@@ -867,10 +867,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is float2))
-                return false;
-
-            return Equals((float2)obj);
+            return obj is float2 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

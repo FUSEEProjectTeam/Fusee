@@ -774,10 +774,7 @@ namespace Fusee.Math.Core
             {
                 var dotP = Dot(first, second) / (first.Length * second.Length);
 
-                if (dotP < -1)
-                    dotP = -1;
-                if (dotP > 1)
-                    dotP = 1;
+                dotP = System.Math.Clamp(dotP, -1.0, 1.0);
 
                 return System.Math.Acos(dotP);
             }
@@ -1211,7 +1208,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
+            return System.HashCode.Combine(x, y, z);
         }
 
         #endregion public override int GetHashCode()
@@ -1227,10 +1224,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is double3))
-                return false;
-
-            return Equals((double3)obj);
+            return obj is double3 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

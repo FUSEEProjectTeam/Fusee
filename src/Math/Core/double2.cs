@@ -618,6 +618,22 @@ namespace Fusee.Math.Core
 
         #endregion Barycentric
 
+        #region Rectangle
+
+        /// <summary>
+        /// Checks if the given point lies within the given rectangle using screen coordinates (meaning top is smaller than bottom).
+        /// </summary>
+        /// <param name="topLeft">The top left point of the rectangle.</param>
+        /// <param name="bottomRight">The bottom right point of the rectangle.</param>
+        /// <param name="point">The point to check.</param>
+        /// <returns>True if the point lies within the rectangle. False if the point lies outside the rectangle.</returns>
+        public static bool PointInRectangle(double2 topLeft, double2 bottomRight, double2 point)
+        {
+            return (topLeft.x <= point.x && point.x <= bottomRight.x) && (topLeft.y <= point.y && point.y <= bottomRight.y);
+        }
+
+        #endregion Rectangle
+
         #endregion Static
 
         #region Swizzle
@@ -835,7 +851,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode();
+            return System.HashCode.Combine(x, y);
         }
 
         #endregion public override int GetHashCode()
@@ -851,10 +867,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is double2))
-                return false;
-
-            return Equals((double2)obj);
+            return obj is double2 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

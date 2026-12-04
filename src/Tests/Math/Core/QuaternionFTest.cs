@@ -442,6 +442,28 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(expected, actual);
         }
 
+        [Fact]
+        public void Multiply_ComposesRotationsLeftToRight()
+        {
+            // Pins QuaternionF.Multiply's composition order: Multiply(qA, qB) applies qA FIRST, then qB,
+            // i.e. the opposite order to float4x4's * operator (see the remarks on QuaternionF.Multiply).
+            var qA = QuaternionF.FromAxisAngle(float3.UnitX, M.PiOver2); // +90 deg about X
+            var qB = QuaternionF.FromAxisAngle(float3.UnitY, M.PiOver2); // +90 deg about Y
+            var v = new float4(1, 0, 0, 0);
+
+            // qA first: (1,0,0) --X90--> (1,0,0) --Y90--> (0,0,-1)
+            var ab = QuaternionF.Transform(v, QuaternionF.Multiply(qA, qB)).xyz;
+            Assert.Equal(0.0, ab.x, 4);
+            Assert.Equal(0.0, ab.y, 4);
+            Assert.Equal(-1.0, ab.z, 4);
+
+            // qB first: (1,0,0) --Y90--> (0,0,-1) --X90--> (0,1,0)
+            var ba = QuaternionF.Transform(v, QuaternionF.Multiply(qB, qA)).xyz;
+            Assert.Equal(0.0, ba.x, 4);
+            Assert.Equal(1.0, ba.y, 4);
+            Assert.Equal(0.0, ba.z, 4);
+        }
+
         [Theory]
         [MemberData(nameof(GetScalarMultiplication))]
         public void Multiply_QuaternionScalar_Operator(QuaternionF quat, float scale, QuaternionF expected)

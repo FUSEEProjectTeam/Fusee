@@ -98,6 +98,9 @@ namespace Fusee.Math.Core
         public PlaneF Normalize()
         {
             var mag = MathF.Sqrt(A * A + B * B + C * C);
+            if (mag <= M.EpsilonFloat)
+                return this;
+
             var a = A / mag;
             var b = B / mag;
             var c = C / mag;
@@ -129,7 +132,16 @@ namespace Fusee.Math.Core
             var numerator = MathF.Abs((A * other.A) + (B * other.B) + (C * other.C));
             var denominator = Normal.Length * other.Normal.Length;
 
+            if (denominator <= M.EpsilonFloat)
+                return 0;
+
             var cosAlpha = numerator / denominator;
+
+            // Clamp against rounding errors so Acos never receives a value slightly outside [-1, 1].
+            if (cosAlpha > 1.0f)
+                cosAlpha = 1.0f;
+            else if (cosAlpha < -1.0f)
+                cosAlpha = -1.0f;
 
             return MathF.Acos(cosAlpha);
         }
@@ -263,10 +275,10 @@ namespace Fusee.Math.Core
             //Distance from obb center to plane
             var s = SignedDistanceFromPoint(obb.Center);
 
-            //Completely outside
+            //Completely inside
             if (s <= -r)
                 return true;
-            //Completely inside
+            //Completely outside
             else if (r <= s)
                 return false;
             //else intersecting
@@ -277,7 +289,7 @@ namespace Fusee.Math.Core
         /// Calculates the projection interval radius of an cuboid onto line L(t) = cuboid.Center + t * plane.Normal (extend (radius) in direction of the plane normal).      
         /// <param name="size">The width, height and length of a cuboid.</param>
         /// </summary>
-        private double BoxExtendInNormalDirection(float3 size)
+        private float BoxExtendInNormalDirection(float3 size)
         {
             var boxExtend = size * 0.5f;
             return boxExtend.x * MathF.Abs(Normal.x) + boxExtend.y * MathF.Abs(Normal.y) + boxExtend.z * MathF.Abs(Normal.z);
@@ -287,7 +299,7 @@ namespace Fusee.Math.Core
         /// Calculates the projection interval radius of an cuboid onto line L(t) = cuboid.Center + t * plane.Normal (extend (radius) in direction of the plane normal).      
         /// <param name="size">The width, height and length of a cuboid.</param>
         /// </summary>
-        private double BoxExtendInNormalDirection(float size)
+        private float BoxExtendInNormalDirection(float size)
         {
             var boxExtend = size * 0.5f;
             return boxExtend * MathF.Abs(Normal.x) + boxExtend * MathF.Abs(Normal.y) + boxExtend * MathF.Abs(Normal.z);
@@ -366,13 +378,13 @@ namespace Fusee.Math.Core
         /// <summary>
         /// Indicates whether this plane is equal to another object.
         /// </summary>
-        /// <param name="obj">The object. This method will throw an exception if the object isn't of type <see cref="PlaneF"/>.</param>
+        /// <param name="obj">The object to compare to. Returns false if the object isn't of type <see cref="PlaneF"/>.</param>
         /// <returns></returns>
         public override bool Equals(object? obj)
         {
-            if (obj?.GetType() != typeof(PlaneF)) throw new ArgumentException($"{obj} is not of Type 'Plane'.");
+            if (!(obj is PlaneF other))
+                return false;
 
-            var other = (PlaneF)obj;
             return
                 MathF.Abs(A - other.A) < M.EpsilonFloat &&
                 MathF.Abs(B - other.B) < M.EpsilonFloat &&

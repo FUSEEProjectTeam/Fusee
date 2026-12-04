@@ -286,6 +286,13 @@ namespace Fusee.Math.Core
         /// <summary>
         ///     Multiplies two instances.
         /// </summary>
+        /// <remarks>
+        /// This product composes rotations left-to-right, which is the OPPOSITE order to <see cref="float4x4" />
+        /// multiplication (see the float4x4 remarks). Consequently
+        /// ToRotationMatrix(Multiply(q1, q2)) == ToRotationMatrix(q2) * ToRotationMatrix(q1), and transforming a
+        /// vector with the result applies q1 first, then q2. Single-vector rotation (<see cref="Transform(float4, QuaternionF)"/>,
+        /// <see cref="float3.Rotate(QuaternionF, float3)"/>) is unaffected and consistent with float4x4.
+        /// </remarks>
         /// <param name="left">The first instance.</param>
         /// <param name="right">The second instance.</param>
         /// <returns>A new instance containing the result of the calculation.</returns>
@@ -516,8 +523,8 @@ namespace Fusee.Math.Core
         /// Convert Euler angle to Quaternion rotation.
         /// </summary>
         /// <param name="x">Angle around x.</param>
-        /// <param name="y">Angle around x.</param>
-        /// <param name="z">Angle around x.</param>
+        /// <param name="y">Angle around y.</param>
+        /// <param name="z">Angle around z.</param>
         /// <param name="inDegrees">Whether the angles are in degrees or radians.</param>
         /// <returns>A Quaternion representing the euler angle passed to this method.</returns>
         /// <remarks>The euler angle is assumed to be in common aviation order where the y axis is up. Thus x is pitch/attitude,
@@ -942,8 +949,7 @@ namespace Fusee.Math.Core
         /// <returns>True if both objects are Quaternions of equal value. Otherwise it returns false.</returns>
         public override bool Equals(object? other)
         {
-            if (other is QuaternionF == false) return false;
-            return this == (QuaternionF)other;
+            return other is QuaternionF q && this == q;
         }
 
         #endregion public override bool Equals (object o)
@@ -956,7 +962,7 @@ namespace Fusee.Math.Core
         /// <returns>A hash code formed from the bitwise XOR of this objects members.</returns>
         public override int GetHashCode()
         {
-            return xyz.GetHashCode() ^ w.GetHashCode();
+            return System.HashCode.Combine(xyz, w);
         }
 
         #endregion public override int GetHashCode ()

@@ -278,6 +278,26 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(expected, actual);
         }
 
+        [Fact]
+        public void Add_VectorScalar_Static()
+        {
+            var vec = new double4(1, 2, 3, 4);
+
+            var actual = double4.Add(vec, 10);
+
+            Assert.Equal(new double4(11, 12, 13, 14), actual);
+        }
+
+        [Fact]
+        public void Subtract_VectorScalar_Static()
+        {
+            var vec = new double4(1, 2, 3, 4);
+
+            var actual = double4.Subtract(vec, 10);
+
+            Assert.Equal(new double4(-9, -8, -7, -6), actual);
+        }
+
         [Theory]
         [MemberData(nameof(GetMultiply))]
         public void Multiply_VectorScalar_Static(double4 vec, double scale, double4 expected)
@@ -497,6 +517,26 @@ namespace Fusee.Tests.Math.Core
             var actual = left - right;
 
             Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void Add_VectorScalar_Operator()
+        {
+            var vec = new double4(1, 2, 3, 4);
+
+            var actual = vec + 2;
+
+            Assert.Equal(new double4(3, 4, 5, 6), actual);
+        }
+
+        [Fact]
+        public void Subtract_VectorScalar_Operator()
+        {
+            var vec = new double4(1, 2, 3, 4);
+
+            var actual = vec - 2;
+
+            Assert.Equal(new double4(-1, 0, 1, 2), actual);
         }
 
         [Fact]

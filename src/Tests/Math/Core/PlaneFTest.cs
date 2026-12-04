@@ -101,6 +101,58 @@ namespace Fusee.Tests.Math.Core
             Assert.False(plane.InsideOrIntersecting(aabb));
         }
 
+        [Fact]
+        public void AngleBetween_PlaneF_Is90Deg()
+        {
+            var planeOne = new PlaneF() { A = -0.5f, B = 0, C = 0.5f, D = 0 };
+            var planeTwo = new PlaneF() { A = 0.5f, B = 0, C = 0.5f, D = 0 };
+
+            Assert.Equal(M.PiOver2, planeOne.AngleBetween(planeTwo), 5);
+        }
+
+        [Fact]
+        public void AngleBetween_DegenerateNormal_ReturnsZero()
+        {
+            // A plane with a zero-length normal must not divide by zero; the guard returns 0.
+            var plane = new PlaneF() { A = 0, B = 0, C = 0, D = 0 };
+
+            Assert.Equal(0f, plane.AngleBetween(plane));
+        }
+
+        [Fact]
+        public void Normalize_ZeroPlane_IsUnchanged()
+        {
+            // Normalizing a degenerate (zero-normal) plane must not produce NaN, it returns the plane as-is.
+            var plane = new PlaneF() { A = 0, B = 0, C = 0, D = 5 };
+
+            var normalized = plane.Normalize();
+
+            Assert.Equal(0f, normalized.A);
+            Assert.Equal(0f, normalized.B);
+            Assert.Equal(0f, normalized.C);
+            Assert.Equal(5f, normalized.D);
+            Assert.False(float.IsNaN(normalized.A));
+        }
+
+        [Fact]
+        public void Equals_EqualPlane_IsTrue()
+        {
+            var a = new PlaneF() { A = 1, B = 2, C = 3, D = 4 };
+            var b = new PlaneF() { A = 1, B = 2, C = 3, D = 4 };
+
+            Assert.True(a.Equals(b));
+            Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_NullOrOtherType_IsFalse()
+        {
+            var plane = new PlaneF() { A = 1, B = 0, C = 0, D = 0 };
+
+            Assert.False(plane.Equals(null));
+            Assert.False(plane.Equals("not a plane"));
+        }
+
         public static IEnumerable<object[]> GetIntersectsAABBf_IsFalse()
         {
             var plane = new PlaneF() { A = 1, B = 0, C = 0, D = 5 };

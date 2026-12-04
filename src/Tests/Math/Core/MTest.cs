@@ -375,6 +375,29 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(expected, actual);
         }
 
+        [Fact]
+        public void CovarianceMatrixSingle_IsSymmetric()
+        {
+            // Dataset with Cov(y, z) != 0: a previous bug silently zeroed M32 and
+            // double-counted M23 in the float path. Symmetry of the covariance matrix
+            // catches that class of error directly.
+            var val = new List<float3>
+            {
+                new float3(0, 0, 0), new float3(0, 1, 2),
+                new float3(0, 2, 4), new float3(0, 3, 6)
+            };
+
+            var centroid = M.CalculateCentroid(val);
+            var actual = M.CreateCovarianceMatrix(centroid, val);
+
+            // M32 must be non-zero (proves the loop wrote to M32, not only to M23) and
+            // must match its transpose entry M23.
+            Assert.True(actual.M32 != 0.0f);
+            Assert.Equal(actual.M23, actual.M32);
+            Assert.Equal(actual.M13, actual.M31);
+            Assert.Equal(actual.M12, actual.M21);
+        }
+
         #endregion
 
         #region Centroid

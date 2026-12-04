@@ -172,6 +172,18 @@ namespace Fusee.Math.Core
             w = (float)d4.w;
         }
 
+        /// <summary>
+        /// Constructs a new float4 by converting from an int4.
+        /// </summary>
+        /// <param name="i4">The int4 to copy components from.</param>
+        public float4(int4 i4)
+        {
+            x = i4.x;
+            y = i4.y;
+            z = i4.z;
+            w = i4.w;
+        }
+
         #endregion Constructors
 
         #region Public Members
@@ -299,9 +311,9 @@ namespace Fusee.Math.Core
         #region public float[] ToArray()
 
         /// <summary>
-        /// XML-Comment
+        /// Returns an array of floats with the four components of the vector.
         /// </summary>
-        /// <returns>An float array of size 4 that cobtains the x,y,z,w components.</returns>
+        /// <returns>A float array of size 4 that contains the x, y, z, w components.</returns>
         public float[] ToArray()
         {
             return new float[] { x, y, z, w };
@@ -357,6 +369,18 @@ namespace Fusee.Math.Core
             return result;
         }
 
+        /// <summary>
+        /// Adds a scalar to each component of a vector.
+        /// </summary>
+        /// <param name="vec">The vector.</param>
+        /// <param name="scale">The scalar.</param>
+        /// <returns>Result of operation.</returns>
+        public static float4 Add(float4 vec, float scale)
+        {
+            var result = new float4(vec.x + scale, vec.y + scale, vec.z + scale, vec.w + scale);
+            return result;
+        }
+
         #endregion Add
 
         #region Subtract
@@ -370,6 +394,18 @@ namespace Fusee.Math.Core
         public static float4 Subtract(float4 a, float4 b)
         {
             var result = new float4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+            return result;
+        }
+
+        /// <summary>
+        /// Subtracts a scalar from each component of a vector.
+        /// </summary>
+        /// <param name="vec">The vector.</param>
+        /// <param name="scale">The scalar.</param>
+        /// <returns>Result of subtraction</returns>
+        public static float4 Subtract(float4 vec, float scale)
+        {
+            var result = new float4(vec.x - scale, vec.y - scale, vec.z - scale, vec.w - scale);
             return result;
         }
 
@@ -778,6 +814,17 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
+        /// Adds a scalar to an instance.
+        /// </summary>
+        /// <param name="left">The first instance.</param>
+        /// <param name="scalar">The scalar.</param>
+        /// <returns>The result of the calculation.</returns>
+        public static float4 operator +(float4 left, float scalar)
+        {
+            return Add(left, scalar);
+        }
+
+        /// <summary>
         /// Subtracts two instances.
         /// </summary>
         /// <param name="left">The first instance.</param>
@@ -786,6 +833,17 @@ namespace Fusee.Math.Core
         public static float4 operator -(float4 left, float4 right)
         {
             return Subtract(left, right);
+        }
+
+        /// <summary>
+        /// Subtracts a scalar from an instance.
+        /// </summary>
+        /// <param name="left">The first instance.</param>
+        /// <param name="scalar">The scalar.</param>
+        /// <returns>The result of the calculation.</returns>
+        public static float4 operator -(float4 left, float scalar)
+        {
+            return Subtract(left, scalar);
         }
 
         /// <summary>
@@ -878,6 +936,16 @@ namespace Fusee.Math.Core
             return new float4(d4);
         }
 
+        /// <summary>
+        /// Explicit cast operator to cast an int4 into a float4 value.
+        /// </summary>
+        /// <param name="i4">The int4 value to cast.</param>
+        /// <returns>A float4 value.</returns>
+        public static explicit operator float4(int4 i4)
+        {
+            return new float4(i4);
+        }
+
         /*
         /// <summary>
         /// Returns a pointer to the first element of the specified instance.
@@ -953,7 +1021,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode() ^ w.GetHashCode();
+            return System.HashCode.Combine(x, y, z, w);
         }
 
         #endregion public override int GetHashCode()
@@ -967,10 +1035,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is float4))
-                return false;
-
-            return Equals((float4)obj);
+            return obj is float4 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

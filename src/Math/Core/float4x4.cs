@@ -22,14 +22,14 @@ namespace Fusee.Math.Core
     /// from left to right represent a transformation where the rightmost matrix is applied
     /// first and the leftmost matrix is applied last, for example in (M3 * M2 * M1) * v the vector
     /// v is first transformed by M1, then by M2 and finally by M3. The translation part of a 4x4
-    /// matrix used in homogeneous coordinate calculations can be found in the leftmost column
+    /// matrix used in homogeneous coordinate calculations can be found in the fourth (rightmost) column
     /// (M14 - x-translation, M24 - y-translation, M34 - z-translation).
     /// </para>
     /// <para>
     /// Note that although float4x4 objects represent matrices in COLUMN-vector-NOTATION as
     /// found in math books, the objects' contents is physically stored in ROW-major-ORDER, meaning that
     /// in physical memory, a float4x4's components are stored contiguously in the following order: first row (M11, M12, M13, M14),
-    /// then second row (M21, M22, M21, M24), and so on. When exchanging matrix contents with libraries like
+    /// then second row (M21, M22, M23, M24), and so on. When exchanging matrix contents with libraries like
     /// graphics engines (OpenGL, Direct3D), physics engines, file formats, etc. make sure to convert to and
     /// from the given Matrix layout of the API you are exchanging data with.
     /// </para>
@@ -123,8 +123,8 @@ namespace Fusee.Math.Core
         /// <param name="m31">First item of the third row of the matrix.</param>
         /// <param name="m32">Second item of the third row of the matrix.</param>
         /// <param name="m33">Third item of the third row of the matrix.</param>
-        /// <param name="m34">First item of the third row of the matrix.</param>
-        /// <param name="m41">Fourth item of the fourth row of the matrix.</param>
+        /// <param name="m34">Fourth item of the third row of the matrix.</param>
+        /// <param name="m41">First item of the fourth row of the matrix.</param>
         /// <param name="m42">Second item of the fourth row of the matrix.</param>
         /// <param name="m43">Third item of the fourth row of the matrix.</param>
         /// <param name="m44">Fourth item of the fourth row of the matrix.</param>
@@ -649,7 +649,7 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
-        /// Builds a rotation matrix for a rotation around the y and x-axis.
+        ///     Builds a rotation matrix for a rotation around the y and z-axis.
         /// </summary>
         /// <param name="y">counter-clockwise angles in radians.</param>
         /// <param name="z">counter-clockwise angles in radians.</param>
@@ -660,7 +660,7 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
-        /// Builds a rotation matrix for a rotation around the y and x-axis.
+        ///     Builds a rotation matrix for a rotation around the x and z-axis.
         /// </summary>
         /// <param name="xz">counter-clockwise angles in radians.</param>
         /// <returns></returns>
@@ -670,7 +670,7 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
-        /// Builds a rotation matrix for a rotation around the y and x-axis.
+        ///     Builds a rotation matrix for a rotation around the x and z-axis.
         /// </summary>
         /// <param name="x">counter-clockwise angles in radians.</param>
         /// <param name="z">counter-clockwise angles in radians.</param>
@@ -681,7 +681,7 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
-        /// Builds a rotation matrix for a rotation around the y and x-axis.
+        ///     Builds a rotation matrix for a rotation around the x, y and z-axis.
         /// </summary>
         /// <param name="xyz">counter-clockwise angles in radians.</param>
         /// <returns></returns>
@@ -691,7 +691,7 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
-        /// Builds a rotation matrix for a rotation around the y and x-axis.
+        ///     Builds a rotation matrix for a rotation around the x, y and z-axis.
         /// </summary>
         /// <param name="x">counter-clockwise angles in radians.</param>
         /// <param name="y">counter-clockwise angles in radians.</param>
@@ -2386,7 +2386,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return Row1.GetHashCode() ^ Row2.GetHashCode() ^ Row3.GetHashCode() ^ Row4.GetHashCode();
+            return System.HashCode.Combine(Row1, Row2, Row3, Row4);
         }
 
         #endregion public override int GetHashCode()
@@ -2400,10 +2400,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override readonly bool Equals(object? obj)
         {
-            if (!(obj is float4x4))
-                return false;
-
-            return Equals((float4x4)obj);
+            return obj is float4x4 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

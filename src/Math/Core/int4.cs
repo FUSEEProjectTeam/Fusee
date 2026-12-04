@@ -166,6 +166,18 @@ namespace Fusee.Math.Core
             w = (int)d4.w;
         }
 
+        /// <summary>
+        /// Constructs a new int4 by converting from a float4.
+        /// </summary>
+        /// <param name="f4">The float4 to copy components from.</param>
+        public int4(float4 f4)
+        {
+            x = (int)f4.x;
+            y = (int)f4.y;
+            z = (int)f4.z;
+            w = (int)f4.w;
+        }
+
         #endregion Constructors
 
         #region Public Members
@@ -840,6 +852,16 @@ namespace Fusee.Math.Core
             return new int4(d4);
         }
 
+        /// <summary>
+        /// Explicit cast operator to cast a float4 into a int4 value.
+        /// </summary>
+        /// <param name="f4">The float4 value to cast.</param>
+        /// <returns>A int4 value.</returns>
+        public static explicit operator int4(float4 f4)
+        {
+            return new int4(f4);
+        }
+
         /*
         /// <summary>
         /// Returns a pointer to the first element of the specified instance.
@@ -915,7 +937,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hash code for this instance.</returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode() ^ w.GetHashCode();
+            return System.HashCode.Combine(x, y, z, w);
         }
 
         #endregion public override int GetHashCode()
@@ -929,10 +951,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override bool Equals(object? obj)
         {
-            if (obj is not int4)
-                return false;
-
-            return Equals((int4)obj);
+            return obj is int4 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

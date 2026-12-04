@@ -100,6 +100,50 @@ namespace Fusee.Tests.Math.Core
             Assert.False(plane.InsideOrIntersecting(aabb));
         }
 
+        [Fact]
+        public void AngleBetween_DegenerateNormal_ReturnsZero()
+        {
+            // A plane with a zero-length normal must not divide by zero; the guard returns 0.
+            var plane = new PlaneD() { A = 0, B = 0, C = 0, D = 0 };
+
+            Assert.Equal(0.0, plane.AngleBetween(plane));
+        }
+
+        [Fact]
+        public void Normalize_ZeroPlane_IsUnchanged()
+        {
+            // Normalizing a degenerate (zero-normal) plane must not produce NaN; it returns the plane as-is.
+            var plane = new PlaneD() { A = 0, B = 0, C = 0, D = 5 };
+
+            var normalized = plane.Normalize();
+
+            Assert.Equal(0.0, normalized.A);
+            Assert.Equal(0.0, normalized.B);
+            Assert.Equal(0.0, normalized.C);
+            Assert.Equal(5.0, normalized.D);
+            Assert.False(double.IsNaN(normalized.A));
+        }
+
+        [Fact]
+        public void Equals_EqualPlane_IsTrue()
+        {
+            var a = new PlaneD() { A = 1, B = 2, C = 3, D = 4 };
+            var b = new PlaneD() { A = 1, B = 2, C = 3, D = 4 };
+
+            Assert.True(a.Equals(b));
+            Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_NullOrOtherType_IsFalse()
+        {
+            // Regression guard for the change from throwing ArgumentException to returning false.
+            var plane = new PlaneD() { A = 1, B = 0, C = 0, D = 0 };
+
+            Assert.False(plane.Equals(null));
+            Assert.False(plane.Equals("not a plane"));
+        }
+
         public static IEnumerable<object[]> GetIntersectsAABBd_IsFalse()
         {
             var plane = new PlaneD() { A = 1, B = 0, C = 0, D = 5 };

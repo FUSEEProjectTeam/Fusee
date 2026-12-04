@@ -159,19 +159,19 @@ namespace Fusee.Math.Core
         /// <summary>
         ///     Returns the center of the bounding box
         /// </summary>
-        public float3 Center => (max + min) * 0.5f;
+        public readonly float3 Center => (max + min) * 0.5f;
 
         /// <summary>
         ///     Returns the with, height and depth of the box in x, y and z
         /// </summary>
-        public float3 Size => (max - min);
+        public readonly float3 Size => (max - min);
 
         /// <summary>
         ///     Check if this AABB intersects with another
         /// </summary>
         /// <param name="b"></param>
         /// <returns></returns>
-        public bool Intersects(AABBf b)
+        public readonly bool Intersects(AABBf b)
         {
             return (min.x <= b.max.x && max.x >= b.min.x) &&
            (min.y <= b.max.y && max.y >= b.min.y) &&
@@ -338,14 +338,11 @@ namespace Fusee.Math.Core
         /// <summary>
         /// Indicates whether this AABBf is equal to another object.
         /// </summary>
-        /// <param name="obj">The object. This method will throw an exception if the object isn't of type <see cref="AABBf"/>.</param>
+        /// <param name="obj">The object to compare to. Returns false if the object isn't of type <see cref="AABBf"/>.</param>
         /// <returns></returns>
         public override bool Equals(object? obj)
         {
-            if (obj?.GetType() != typeof(AABBf)) return false;
-
-            var other = (AABBf)obj;
-            return max.Equals(other.max) && min.Equals(other.min);
+            return obj is AABBf other && max.Equals(other.max) && min.Equals(other.min);
         }
 
         /// <summary>

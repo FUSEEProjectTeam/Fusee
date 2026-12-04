@@ -112,6 +112,17 @@ namespace Fusee.Math.Core
             z = (float)d3.z;
         }
 
+        /// <summary>
+        /// Constructs a new float3 by converting from an int3.
+        /// </summary>
+        /// <param name="i3">The int3 to copy components from.</param>
+        public float3(int3 i3)
+        {
+            x = i3.x;
+            y = i3.y;
+            z = i3.z;
+        }
+
         #endregion Constructors
 
         #region Public Members
@@ -619,7 +630,7 @@ namespace Fusee.Math.Core
         #region Cross
 
         /// <summary>
-        /// Caclulate the cross (vector) product of two vectors
+        /// Calculate the cross (vector) product of two vectors
         /// </summary>
         /// <param name="left">First operand</param>
         /// <param name="right">Second operand</param>
@@ -774,10 +785,7 @@ namespace Fusee.Math.Core
             {
                 var dotP = Dot(first, second) / (first.Length * second.Length);
 
-                if (dotP < -1)
-                    dotP = -1;
-                if (dotP > 1)
-                    dotP = 1;
+                dotP = System.Math.Clamp(dotP, -1f, 1f);
 
                 return (float)MathF.Acos(dotP);
             }
@@ -1160,6 +1168,16 @@ namespace Fusee.Math.Core
             return new float3(d3);
         }
 
+        /// <summary>
+        /// Explicit cast operator to cast an int3 into a float3 value.
+        /// </summary>
+        /// <param name="i3">The int3 value to cast.</param>
+        /// <returns>A float3 value.</returns>
+        public static explicit operator float3(int3 i3)
+        {
+            return new float3(i3);
+        }
+
         #endregion Operators
 
         #region Overrides
@@ -1211,7 +1229,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
+            return System.HashCode.Combine(x, y, z);
         }
 
         #endregion public override int GetHashCode()
@@ -1227,10 +1245,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is float3))
-                return false;
-
-            return Equals((float3)obj);
+            return obj is float3 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

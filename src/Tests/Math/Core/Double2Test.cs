@@ -393,12 +393,31 @@ namespace Fusee.Tests.Math.Core
         [Fact]
         public void IsTriangleCW_IsCCW()
         {
+            // c-c-w should return false
             var a = new double2(0, 0);
             var b = new double2(1, 0);
             var c = new double2(1, 1);
 
             Assert.False(double2.IsTriangleCW(a, b, c));
         }
+
+        #region PointInRectangle
+        [Theory]
+        [InlineData(0, 0, true)]
+        [InlineData(0.5, 0.5, true)]
+        [InlineData(1, 1, true)]
+        [InlineData(-0.0001, 0.5, false)]
+        [InlineData(0.5, 1.0001, false)]
+        [InlineData(2, 2, false)]
+        public void PointInRectangle(double x, double y, bool expected)
+        {
+            var topLeft = new double2(0, 0);
+            var bottomRight = new double2(1, 1);
+            var point = new double2(x, y);
+
+            Assert.Equal(expected, double2.PointInRectangle(topLeft, bottomRight, point));
+        }
+        #endregion
 
         #endregion
 

@@ -185,9 +185,9 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public bool Intersects(double3 point)
         {
-            return (point.x > min.x && point.x < max.x) &&
-            (point.y > min.y && point.y < max.y) &&
-            (point.z > min.z && point.z < max.z);
+            return (point.x >= min.x && point.x <= max.x) &&
+            (point.y >= min.y && point.y <= max.y) &&
+            (point.z >= min.z && point.z <= max.z);
         }
 
         /// <summary>
@@ -230,28 +230,40 @@ namespace Fusee.Math.Core
         /// <returns></returns>
         public bool IntersectRay(RayD ray)
         {
-            if (Intersects(ray.Origin))
-                return true;
+            double tmin = 0.0;
+            double tmax = double.MaxValue;
 
-            double t1 = (min[0] - ray.Origin[0]) * ray.Inverse[0];
-            double t2 = (max[0] - ray.Origin[0]) * ray.Inverse[0];
-
-            double tmin = M.Min(t1, t2);
-            double tmax = M.Max(t1, t2);
-
-            for (int i = 1; i < 3; i++)
+            //For all three slabs (slab = space between two parallel box planes).
+            for (int i = 0; i < 3; i++)
             {
-                t1 = (min[i] - ray.Origin[i]) * ray.Inverse[i];
-                t2 = (max[i] - ray.Origin[i]) * ray.Inverse[i];
+                //Ray is parallel to slab. No hit if origin not within slab.
+                if (System.Math.Abs(ray.Direction[i]) < double.Epsilon)
+                {
+                    if (ray.Origin[i] < min[i] || ray.Origin[i] > max[i])
+                        return false;
+                }
+                else
+                {
+                    //Compute intersection t value of ray within near and far plane of slab
+                    double t1 = (min[i] - ray.Origin[i]) * ray.Inverse[i];
+                    double t2 = (max[i] - ray.Origin[i]) * ray.Inverse[i];
 
-                t1 = double.IsNaN(t1) ? 0.0f : t1;
-                t2 = double.IsNaN(t2) ? 0.0f : t2;
+                    //Make t1 be intersection with near plane, t2 with far plane
+                    if (t1 > t2)
+                        (t2, t1) = (t1, t2); //Swap
 
-                tmin = M.Max(tmin, M.Min(t1, t2));
-                tmax = M.Min(tmax, M.Max(t1, t2));
+                    //Compute intersection of slab intersection intervals
+                    tmin = System.Math.Max(tmin, t1);
+                    tmax = System.Math.Min(tmax, t2);
+
+                    //Exit with no collision as soon as slab intersection becomes empty
+                    if (tmin > tmax)
+                        return false;
+                }
             }
 
-            return tmax >= M.Max(tmin, 0.0);
+            //Ray intersects all 3 slabs.
+            return true;
         }
 
         /// <summary>
@@ -324,14 +336,11 @@ namespace Fusee.Math.Core
         /// <summary>
         /// Indicates whether this AABBd is equal to another object.
         /// </summary>
-        /// <param name="obj">The object. This method will throw an exception if the object isn't of type <see cref="AABBd"/>.</param>
+        /// <param name="obj">The object to compare to. Returns false if the object isn't of type <see cref="AABBd"/>.</param>
         /// <returns></returns>
         public override bool Equals(object? obj)
         {
-            if (obj?.GetType() != typeof(AABBd)) throw new ArgumentException($"{obj} is not of Type 'AABBd'.");
-
-            var other = (AABBd)obj;
-            return max.Equals(other.max) && min.Equals(other.min);
+            return obj is AABBd other && max.Equals(other.max) && min.Equals(other.min);
         }
 
         /// <summary>

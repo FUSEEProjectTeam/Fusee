@@ -94,6 +94,16 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(new float3(1, 2, 3), actual);
         }
 
+        [Fact]
+        public void Constructor_FromInt3()
+        {
+            var i3 = new int3(1, 2, 3);
+
+            var actual = new float3(i3);
+
+            Assert.Equal(new float3(1, 2, 3), actual);
+        }
+
         #endregion
 
         #region Instance
@@ -702,6 +712,16 @@ namespace Fusee.Tests.Math.Core
         public void Cast_FromDouble3()
         {
             var vec = new double3(1, 2, 3);
+
+            var actual = (float3)vec;
+
+            Assert.Equal(new float3(1, 2, 3), actual);
+        }
+
+        [Fact]
+        public void Cast_FromInt3()
+        {
+            var vec = new int3(1, 2, 3);
 
             var actual = (float3)vec;
 

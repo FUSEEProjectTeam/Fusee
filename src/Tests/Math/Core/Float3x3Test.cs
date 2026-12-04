@@ -221,6 +221,52 @@ namespace Fusee.Tests.Math.Core
 
         #endregion
 
+        #region Invert
+
+        [Fact]
+        public void Invert_Identity_IsIdentity()
+        {
+            Assert.Equal(float3x3.Identity, float3x3.Invert(float3x3.Identity));
+        }
+
+        [Fact]
+        public void Invert_Static_KnownMatrix()
+        {
+            // Diagonal matrix whose inverse is exactly representable in float.
+            var mat = new float3x3(1, 0, 0, 0, 2, 0, 0, 0, 4);
+
+            var expected = new float3x3(1, 0, 0, 0, 0.5f, 0, 0, 0, 0.25f);
+
+            Assert.Equal(expected, float3x3.Invert(mat));
+        }
+
+        [Fact]
+        public void Invert_Instance_MatchesStatic()
+        {
+            var mat = new float3x3(1, 0, 0, 0, 2, 0, 0, 0, 4);
+
+            Assert.Equal(float3x3.Invert(mat), mat.Invert());
+        }
+
+        [Fact]
+        public void Invert_TimesOriginal_IsIdentity()
+        {
+            // A permutation matrix is its own inverse; the product is exactly the identity.
+            var mat = new float3x3(0, 1, 0, 1, 0, 0, 0, 0, 1);
+
+            Assert.Equal(float3x3.Identity, mat * mat.Invert());
+        }
+
+        [Fact]
+        public void Invert_Singular_Throws()
+        {
+            var mat = new float3x3(1, 1, 1, 1, 1, 1, 1, 1, 1);
+
+            Assert.Throws<InvalidOperationException>(() => float3x3.Invert(mat));
+        }
+
+        #endregion
+
         #region Transform
 
         [Theory]

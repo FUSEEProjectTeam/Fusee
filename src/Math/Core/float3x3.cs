@@ -241,6 +241,18 @@ namespace Fusee.Math.Core
 
         #endregion public Transpose()
 
+        #region public Invert()
+
+        /// <summary>
+        ///     Returns the inverse of this instance.
+        /// </summary>
+        public float3x3 Invert()
+        {
+            return Invert(this);
+        }
+
+        #endregion public Invert()
+
         #endregion Instance
 
         #region Static
@@ -318,6 +330,48 @@ namespace Fusee.Math.Core
         }
 
         #endregion Transpose
+
+        #region Invert
+
+        /// <summary>
+        ///     Calculate the inverse of the given matrix.
+        ///     If the matrix is singular this throws an <see cref="InvalidOperationException"/>.
+        /// </summary>
+        /// <param name="mat">The matrix to invert.</param>
+        /// <returns>The inverse of the given matrix.</returns>
+        public static float3x3 Invert(float3x3 mat)
+        {
+            float a = mat.M11, b = mat.M12, c = mat.M13;
+            float d = mat.M21, e = mat.M22, f = mat.M23;
+            float g = mat.M31, h = mat.M32, i = mat.M33;
+
+            // Cofactor transposed (adjugate) entries: cXY = cofactor(Y, X).
+            float c00 = e * i - f * h;
+            float c01 = c * h - b * i;
+            float c02 = b * f - c * e;
+            float c10 = f * g - d * i;
+            float c11 = a * i - c * g;
+            float c12 = c * d - a * f;
+            float c20 = d * h - e * g;
+            float c21 = b * g - a * h;
+            float c22 = a * e - b * d;
+
+            float det = a * c00 + b * c10 + c * c20;
+
+            if (MathF.Abs(det) < float.Epsilon)
+            {
+                throw new InvalidOperationException("Matrix is singular and cannot be inverted.");
+            }
+
+            float invDet = 1.0f / det;
+
+            return new float3x3(
+                c00 * invDet, c01 * invDet, c02 * invDet,
+                c10 * invDet, c11 * invDet, c12 * invDet,
+                c20 * invDet, c21 * invDet, c22 * invDet);
+        }
+
+        #endregion Invert
 
         #region Transform
 
@@ -537,7 +591,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return Row1.GetHashCode() ^ Row2.GetHashCode() ^ Row3.GetHashCode();
+            return System.HashCode.Combine(Row1, Row2, Row3);
         }
 
         #endregion public override int GetHashCode()
@@ -551,10 +605,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is float3x3))
-                return false;
-
-            return Equals((float3x3)obj);
+            return obj is float3x3 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

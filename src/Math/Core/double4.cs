@@ -357,6 +357,18 @@ namespace Fusee.Math.Core
             return result;
         }
 
+        /// <summary>
+        /// Adds a scalar to each component of a vector.
+        /// </summary>
+        /// <param name="vec">The vector.</param>
+        /// <param name="scale">The scalar.</param>
+        /// <returns>Result of operation.</returns>
+        public static double4 Add(double4 vec, double scale)
+        {
+            var result = new double4(vec.x + scale, vec.y + scale, vec.z + scale, vec.w + scale);
+            return result;
+        }
+
         #endregion Add
 
         #region Subtract
@@ -370,6 +382,18 @@ namespace Fusee.Math.Core
         public static double4 Subtract(double4 a, double4 b)
         {
             var result = new double4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+            return result;
+        }
+
+        /// <summary>
+        /// Subtracts a scalar from each component of a vector.
+        /// </summary>
+        /// <param name="vec">The vector.</param>
+        /// <param name="scale">The scalar.</param>
+        /// <returns>Result of subtraction</returns>
+        public static double4 Subtract(double4 vec, double scale)
+        {
+            var result = new double4(vec.x - scale, vec.y - scale, vec.z - scale, vec.w - scale);
             return result;
         }
 
@@ -778,6 +802,17 @@ namespace Fusee.Math.Core
         }
 
         /// <summary>
+        /// Adds a scalar to an instance.
+        /// </summary>
+        /// <param name="left">The first instance.</param>
+        /// <param name="scalar">The scalar.</param>
+        /// <returns>The result of the calculation.</returns>
+        public static double4 operator +(double4 left, double scalar)
+        {
+            return Add(left, scalar);
+        }
+
+        /// <summary>
         /// Subtracts two instances.
         /// </summary>
         /// <param name="left">The first instance.</param>
@@ -786,6 +821,17 @@ namespace Fusee.Math.Core
         public static double4 operator -(double4 left, double4 right)
         {
             return Subtract(left, right);
+        }
+
+        /// <summary>
+        /// Subtracts a scalar from an instance.
+        /// </summary>
+        /// <param name="left">The first instance.</param>
+        /// <param name="scalar">The scalar.</param>
+        /// <returns>The result of the calculation.</returns>
+        public static double4 operator -(double4 left, double scalar)
+        {
+            return Subtract(left, scalar);
         }
 
         /// <summary>
@@ -953,7 +999,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode() ^ w.GetHashCode();
+            return System.HashCode.Combine(x, y, z, w);
         }
 
         #endregion public override int GetHashCode()
@@ -967,10 +1013,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override bool Equals(object? obj)
         {
-            if (!(obj is double4))
-                return false;
-
-            return Equals((double4)obj);
+            return obj is double4 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

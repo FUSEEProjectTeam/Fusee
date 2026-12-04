@@ -73,11 +73,52 @@ namespace Fusee.Tests.Math.Core
         [Fact]
         public void IntersectRay_Outside()
         {
-            RayD ray = new(new double3(0, -1, -1), new double3(1, 0, 0));
-            AABBd box = new(new double3(2, 0, 0), new double3(4, 1, 1));
+            var ray = new RayD(new double3(0, 2, 0.5f), new double3(0, 1, 0));
+            var boundingBox = new AABBd(new double3(0, 0, 0), new double3(1, 1, 1));
 
-            Assert.False(box.IntersectRay(ray));
+            Assert.False(boundingBox.IntersectRay(ray));
         }
+
+        #region Equals
+        [Fact]
+        public void Equals_NullOrOtherType_IsFalse()
+        {
+            var boundingBox = new AABBd(new double3(-1, -1, -1), new double3(1, 1, 1));
+
+            // Equality with null or an unrelated type must return false, not throw.
+            Assert.False(boundingBox.Equals(null));
+            Assert.False(boundingBox.Equals("not a box"));
+        }
+
+        [Fact]
+        public void Equals_EqualBox_IsTrue()
+        {
+            var a = new AABBd(new double3(-1, -1, -1), new double3(1, 1, 1));
+            var b = new AABBd(new double3(-1, -1, -1), new double3(1, 1, 1));
+
+            Assert.True(a.Equals(b));
+            Assert.True(a == b);
+            Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        }
+        #endregion
+
+        #region Intersects point
+        [Fact]
+        public void IntersectsPoint_Boundary_IsInclusive()
+        {
+            var boundingBox = new AABBd(new double3(0, 0, 0), new double3(1, 1, 1));
+
+            // Points exactly on the min/max faces are inside (inclusive test).
+            Assert.True(boundingBox.Intersects(new double3(0, 0.5, 0.5)));
+            Assert.True(boundingBox.Intersects(new double3(1, 0.5, 0.5)));
+            Assert.True(boundingBox.Intersects(new double3(0, 0, 0)));
+            Assert.True(boundingBox.Intersects(new double3(1, 1, 1)));
+
+            // Just outside is not.
+            Assert.False(boundingBox.Intersects(new double3(-0.0001, 0.5, 0.5)));
+            Assert.False(boundingBox.Intersects(new double3(1.0001, 0.5, 0.5)));
+        }
+        #endregion
 
         #region IEnumerables
 

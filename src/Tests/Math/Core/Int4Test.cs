@@ -112,6 +112,16 @@ namespace Fusee.Tests.Math.Core
             Assert.Equal(new int4(1, 2, 3, 4), actual);
         }
 
+        [Fact]
+        public void Constructor_FromFloat4()
+        {
+            var vec = new float4(1, 2, 3, 4);
+
+            var actual = new int4(vec);
+
+            Assert.Equal(new int4(1, 2, 3, 4), actual);
+        }
+
         #endregion
 
         #region Instance
@@ -550,6 +560,16 @@ namespace Fusee.Tests.Math.Core
         public void Cast_FromDouble4()
         {
             var vec = new double4(1, 1, 1, 1);
+
+            var actual = (int4)vec;
+
+            Assert.Equal(new int4(1, 1, 1, 1), actual);
+        }
+
+        [Fact]
+        public void Cast_FromFloat4()
+        {
+            var vec = new float4(1, 1, 1, 1);
 
             var actual = (int4)vec;
 

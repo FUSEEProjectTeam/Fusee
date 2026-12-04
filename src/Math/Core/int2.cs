@@ -745,7 +745,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override int GetHashCode()
         {
-            return x.GetHashCode() ^ y.GetHashCode();
+            return System.HashCode.Combine(x, y);
         }
 
         #endregion public override int GetHashCode()
@@ -761,10 +761,7 @@ namespace Fusee.Math.Core
         /// </returns>
         public override bool Equals(object? obj)
         {
-            if (obj is not int2)
-                return false;
-
-            return Equals((int2)obj);
+            return obj is int2 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)

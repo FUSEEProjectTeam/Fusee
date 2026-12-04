@@ -2381,7 +2381,7 @@ namespace Fusee.Math.Core
         /// <returns>A System.Int32 containing the unique hashcode for this instance.</returns>
         public override int GetHashCode()
         {
-            return Row1.GetHashCode() ^ Row2.GetHashCode() ^ Row3.GetHashCode() ^ Row4.GetHashCode();
+            return System.HashCode.Combine(Row1, Row2, Row3, Row4);
         }
 
         #endregion public override int GetHashCode()
@@ -2395,10 +2395,7 @@ namespace Fusee.Math.Core
         /// <returns>True if the instances are equal; false otherwise.</returns>
         public override readonly bool Equals(object? obj)
         {
-            if (obj is not double4x4)
-                return false;
-
-            return Equals((double4x4)obj);
+            return obj is double4x4 other && Equals(other);
         }
 
         #endregion public override bool Equals(object obj)
